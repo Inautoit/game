@@ -205,7 +205,7 @@ function mesDeNombre(nombre) {
 
 // Second Attempt: solo estas hojas, cada una con su columna de instalación.
 // Pestañas de Second Attempt y su columna de instalación ('' = se busca sola).
-const HOJAS_SA = { 'BBDD WELCOME': 'INS_NO', CLOSED: 'Installation Number', 'NO ACEPTAS': 'Numero_de_Instalacion', 'BBDD PROSPECTOS MES': 'Old Inst', 'BBDD_PROSP_NO TOCAR': '' };
+const HOJAS_SA = { 'BBDD WELCOME': 'INS_NO', CLOSED: 'Installation Original', 'NO ACEPTAS': 'Numero_de_Instalacion', 'BBDD PROSPECTOS MES': 'Old Inst', 'BBDD_PROSP_NO TOCAR': '' };
 const normHoja = (n) => String(n).trim().toUpperCase().replace(/[\s_]+/g, ' ');
 const hojaSa = (n) => Object.keys(HOJAS_SA).find((h) => normHoja(h) === normHoja(n));
 function colSa(nombre, cols) {
