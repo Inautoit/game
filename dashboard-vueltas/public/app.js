@@ -1154,7 +1154,7 @@ function gruposRep(campanas) {
 // TakeOver: cada campaña por separado y el total.
 function gruposDeBb(bb) {
   const out = {};
-  if (PROG === 'to') {
+  if (PROG === 'to' || PROG === 'sa') {
     for (const c of Object.keys(bb.campanas)) out['k:' + c] = [c];
     out.tot = Object.keys(bb.campanas);
     return out;
@@ -1166,7 +1166,8 @@ function gruposDeBb(bb) {
   }
   return out;
 }
-const filasRep = (campsTO) => (PROG === 'to' ? [...campsTO.map((c) => ['k:' + c, c]), ['tot', 'Total TakeOver', true]] : REP_FILAS);
+const filasRep = (campsTO) => (PROG === 'to' || PROG === 'sa'
+  ? [...campsTO.map((c) => ['k:' + c, c]), ['tot', PROG === 'sa' ? 'Total Second Attempt' : 'Total TakeOver', true]] : REP_FILAS);
 function inicioBbdd(mes) {
   const [y, m] = mes.split('-').map(Number);
   const d = new Date(y, m - 1, 0);
@@ -1337,7 +1338,8 @@ async function pintarReporte() {
   repBloques = bloques;
   $('repNota').textContent = (repModo === 'semanas' ? 'Por semanas: cada semana de lunes a viernes y, a la derecha de cada mes, el Global de todas juntas (el contacto único global cuenta cada instalación una vez en todo el periodo). ' : '') +
     'Cada BBDD empieza el último lunes del mes anterior (la BBDD de noviembre, el 26/10). Solo días de lunes a viernes y hasta ayer. ' +
-    (PROG === 'to' ? 'TakeOver: cada campaña cuenta sus commlogs (Cesión: key2 R_LEA007 / R_SEG007; Referido: R_LEA008 / R_SEG008), cada instalación desde su fecha de carga. '
+    (PROG === 'sa' ? 'Second Attempt: solo cuentan los commlogs con key2 R_TLC001–R_TLC016 o R_REFE09; R_ILOC01/02 no contacto y R_NOU_04 exclusión. '
+      : PROG === 'to' ? 'TakeOver: cada campaña cuenta sus commlogs (Cesión: key2 R_LEA007 / R_SEG007; Referido: R_LEA008 / R_SEG008), cada instalación desde su fecha de carga. '
       : '«Sin separar» son las BBDD que no distinguen con/sin OPC (p. ej. septiembre y octubre); TMK incluye TMK PILOTO. ') +
     '% = contactadas / tratadas; con «Ver N» se ven contactadas / tratadas.';
 }
@@ -1402,7 +1404,7 @@ async function pintarVisual(elegidos, k, n) {
   $('rgTit').innerHTML = `% de contactación ${med === 'trat' ? 'en base a tratado' : 'contacto único'} <small>· ${
     rgModo === 'dias' ? `días de la S${k} de cada mes` : rgModo === 'sem' ? 'acumulado de cada mes, de la S1 a cada semana' : `acumulado de cada BBDD de ${ayer.slice(0, 4)}`}</small>`;
   const rojos = filas.filter((f) => f[2]);
-  const estilo = (g, i) => (g === 'ctot' || (PROG === 'to' && g === 'tot') ? { c: 'var(--brand)', w: 3.2, d: '' }
+  const estilo = (g, i) => (g === 'ctot' || g === 'tot' ? { c: 'var(--brand)', w: 3.2, d: '' }
     : g === 'ttot' ? { c: 'var(--brand-ink)', w: 3.2, d: '7 4' } : { c: 'var(--s2)', w: 1.6, d: '', gris: true });
   $('rgLey').innerHTML = filas.map(([g, nombre], i) => { const e = estilo(g, i);
     return `<span style="white-space:nowrap"><i style="background:${e.c}; height:${e.gris ? 2 : 4}px; width:18px; vertical-align:3px"></i>${escapeHtml(nombre)}</span>`; }).join('');
@@ -1813,7 +1815,7 @@ async function recalcular() {
   $('res').classList.remove('hidden');
   pintarCampana();
   if (ESP === 'up') pintarFranjas(desde, hasta, logs);
-  if (!ESP && (!PROG || PROG === 'to')) pintarReporte();
+  if (!ESP && (!PROG || PROG === 'to' || PROG === 'sa')) pintarReporte();
   else { $('repTit').classList.add('hidden'); $('repCard').classList.add('hidden'); }
 }
 $('btnCalc').addEventListener('click', recalcular);
