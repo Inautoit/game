@@ -1345,7 +1345,7 @@ async function pintarReporte() {
 }
 
 // ---------- Upsell Vencimiento: contactación por tiempo hablado (CSV de llamadas) ----------
-// Cada llamada del CSV: contacto si el tiempo hablado pasa de 10 s. Sin cruzar con la BBDD.
+// Cada llamada del CSV: contacto si el tiempo hablado es de 10 s o más. Sin cruzar con la BBDD.
 // Servicio: Upselling_tecnicos = Vencimiento ('V'), Vencimiento_genérico = 4PRO ('4').
 const DET_UMBRAL = 10;
 const servDe = (v) => { const c = campDeSkill(v); return c === '4PRO' ? '4' : c === 'Vencimiento' ? 'V' : ''; };
@@ -1423,7 +1423,7 @@ async function pintarDetalle() {
   const acum = (o, k, f, cont) => { const x = (o[k] ||= { n: 0, c: 0, seg: 0, V: [0, 0], 4: [0, 0] }); x.n++; if (cont) { x.c++; x.seg += f[4]; } if (f[3]) { x[f[3]][1]++; if (cont) x[f[3]][0]++; } };
   for (const d of dias) for (const f of datos[d]) {
     if (!vale(f)) continue;
-    const cont = f[4] > DET_UMBRAL;
+    const cont = f[4] >= DET_UMBRAL;
     ll++; if (cont) { co++; seg += f[4]; }
     if (ok(f[1])) { tel.add(f[1]); if (cont) telC.add(f[1]); }
     acum(porDia, d, f, cont);
@@ -1434,7 +1434,7 @@ async function pintarDetalle() {
   const campTxt = detCamp === '4' ? '4PRO (Vencimiento_genérico)' : detCamp === 'V' ? 'Vencimiento (Upselling_tecnicos)' : 'las dos campañas';
   $('stDetRes').textContent = `${fDia(d0)} – ${fDia(d1)} · ${fmt(dias.length)} días · ${campTxt}`;
   const tile = (l, v, s) => `<div class="hk"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
-  $('detKpis').innerHTML = tile('% de contacto', pc(co, ll), `${fmt(co)} contactos de ${fmt(ll)} llamadas`) +
+  $('detKpis').innerHTML = tile('% de contacto', pc(co, ll), `${fmt(co)} contactos (≥10 s hablados) de ${fmt(ll)} llamadas`) +
     tile('Contacto único (teléfonos)', pc(telC.size, tel.size), `${fmt(telC.size)} de ${fmt(tel.size)} teléfonos distintos`) +
     tile('Tiempo hablado medio', co ? `${Math.floor(seg / co / 60)}:${String(Math.round((seg / co) % 60)).padStart(2, '0')}` : '—', 'en las llamadas de contacto (min:seg)');
   // Por día: línea roja del total y, con «Juntas», 4PRO y Vencimiento en gris.
@@ -1457,10 +1457,10 @@ async function pintarDetalle() {
   }); else $('detFr').innerHTML = '';
   // Por gestor: de menos a más % de contacto.
   const gs = Object.entries(porG).map(([k, x]) => ({ k, ...x })).sort((a, b) => b.n - a.n);
-  $('detGest').innerHTML = '<thead><tr><th>Matrícula</th><th>Nombre</th><th class="n">Llamadas</th><th class="n">Contactos (&gt;10 s)</th><th class="n">% contacto</th><th class="n">Hablado medio</th></tr></thead><tbody>' +
+  $('detGest').innerHTML = '<thead><tr><th>Matrícula</th><th>Nombre</th><th class="n">Llamadas</th><th class="n">Contactos (≥10 s)</th><th class="n">% contacto</th><th class="n">Hablado medio</th></tr></thead><tbody>' +
     gs.map((x) => `<tr><td>${escapeHtml(x.k)}</td><td>${escapeHtml(nombres[x.k] || '—')}</td><td class="n">${fmt(x.n)}</td><td class="n">${fmt(x.c)}</td><td class="n"><b>${pc(x.c, x.n)}</b></td>
       <td class="n">${x.c ? `${Math.floor(x.seg / x.c / 60)}:${String(Math.round((x.seg / x.c) % 60)).padStart(2, '0')}` : '—'}</td></tr>`).join('') + '</tbody>';
-  $('detNota').textContent = `Contacto = llamada con más de ${DET_UMBRAL} segundos de tiempo hablado (Tiempo Hablado / Talk); ${DET_UMBRAL} o menos es no contacto. ` +
+  $('detNota').textContent = `Contacto = llamada con ${DET_UMBRAL} segundos o más de tiempo hablado (Tiempo Hablado / Talk); menos de ${DET_UMBRAL} es no contacto. ` +
     'Sale directamente del CSV de llamadas, sin cruzar con la BBDD. Contacto único = teléfonos distintos con alguna llamada de contacto ÷ teléfonos distintos llamados (sin los teléfonos a 0 o mal formados). ' +
     'Upselling_tecnicos = Vencimiento; Vencimiento_genérico = 4PRO.';
 }
