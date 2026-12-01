@@ -215,6 +215,24 @@
         <div class="tablewrap"><table id="tablaCamp"></table></div>
       </section>
 
+      <div class="section-title hidden" id="detTit"><h2>Vencimiento · contactación por tiempo hablado</h2><span id="stDetRes"></span></div>
+      <section class="card hidden" id="detCard">
+        <div class="row" style="align-items:flex-end">
+          <label>Desde <input type="date" id="detDesde" /></label>
+          <label>Hasta <input type="date" id="detHasta" /></label>
+          <div class="seg" style="margin-left:auto"><button id="detJ">Juntas</button><button class="sec" id="det4">4PRO</button><button class="sec" id="detV">Vencimiento</button></div>
+        </div>
+        <div class="hero" id="detKpis" style="margin:12px 0"></div>
+        <h3 class="chart-t">% de contacto por día <small>· llamadas con más de 10 s hablados ÷ llamadas</small></h3>
+        <div class="leyenda" id="detLeyDia"></div>
+        <div class="chart" id="detDias"></div>
+        <h3 class="chart-t" style="margin-top:14px">% de contacto por franja de media hora <small>· la línea son las llamadas (eje derecho)</small></h3>
+        <div class="chart" id="detFr"></div>
+        <h3 class="chart-t" style="margin-top:14px">Por gestor</h3>
+        <div class="tablewrap" style="max-height:420px; overflow:auto"><table id="detGest"></table></div>
+        <p class="status" id="detNota" style="margin-top:8px"></p>
+      </section>
+
       <div class="section-title hidden" id="frTit"><h2>Contactación por franja de media hora</h2><span id="stFr"></span></div>
       <section class="card hidden" id="frCard">
         <div class="row" style="margin-bottom:4px; align-items:flex-end">
@@ -403,6 +421,14 @@
       <div class="status" id="stAcc"></div>
       </div>
       </div>
+    </section>
+    <section class="card hidden" id="cardDet">
+      <h2>Detalle de llamadas de Vencimiento (CSV)</h2>
+      <p class="sub">El CSV con una fila por llamada (UpsVenci.csv: Fecha, Hora, Teléfono destino, Matrícula, Tiempo Hablado (Talk), Servicio Saliente). Una llamada con más de 10 segundos de tiempo hablado es contacto; con 10 o menos, no contacto. Cada subida sustituye los días que trae.</p>
+      <div class="row">
+        <label>CSV de llamadas <input type="file" id="fDet" accept=".csv,.txt" /></label>
+      </div>
+      <div class="status" id="stDet"></div>
     </section>
     <section class="card hidden" id="cardAccessLl">
       <h2>Informe de llamadas (Access)</h2>
