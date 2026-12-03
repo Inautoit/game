@@ -1358,7 +1358,15 @@ $('fDet').addEventListener('change', async (e) => {
     $('stDet').textContent = `Leyendo ${f.name}…`;
     const lineas = (await f.text()).replace(/^\ufeff/, '').split(/\r?\n/).filter((l) => l.trim());
     const sep = (lineas[0].match(/;/g) || []).length >= (lineas[0].match(/,/g) || []).length ? ';' : ',';
-    const cab = lineas[0].split(sep).map(normCol);
+    // Campos entre comillas (con el separador dentro o comillas dobladas) o sin comillas.
+    const partir = (l) => { const out = []; let cur = '', q = false;
+      for (let i = 0; i < l.length; i++) { const ch = l[i];
+        if (q) { if (ch === '"' && l[i + 1] === '"') { cur += '"'; i++; } else if (ch === '"') q = false; else cur += ch; }
+        else if (ch === '"') q = true; else if (ch === sep) { out.push(cur); cur = ''; } else cur += ch; }
+      out.push(cur); return out; };
+    // Teléfono sin prefijos: 0034…, 34… (11 cifras) y ceros delante; «0000» o mal formado queda vacío.
+    const telLimpio = (t) => { let d = String(t).replace(/\D/g, '').replace(/^0+/, ''); if (d.length === 11 && d.startsWith('34')) d = d.slice(2); return d.length >= 6 && /^[0-9]+$/.test(d) && !/[eE]/.test(String(t)) ? d : ''; };
+    const cab = partir(lineas[0]).map(normCol);
     const col = (p) => cab.findIndex((c) => p.test(c));
     const cF = col(/^fecha$/), cH = col(/^hora$/), cT = col(/^telefonodestino/), cM = col(/^matricula$/), cS = col(/^tiempohablado/), cV = col(/^serviciosaliente/);
     const faltan = [[cF, 'Fecha'], [cH, 'Hora'], [cS, 'Tiempo Hablado (Talk)']].filter(([c]) => c < 0).map(([, n]) => n);
@@ -1366,10 +1374,10 @@ $('fDet').addEventListener('change', async (e) => {
     const porMes = {};
     let n = 0, malas = 0;
     for (const l of lineas.slice(1)) {
-      const r = l.split(sep), d = parseFecha(r[cF]);
+      const r = partir(l), d = parseFecha(r[cF]);
       if (!d) { malas++; continue; }
       const dia = isoDia(d), hora = (String(r[cH] || '').match(/(\d{1,2}):(\d{2})/) || []);
-      const fila = [hora.length ? hora[1].padStart(2, '0') + ':' + hora[2] : '', cT >= 0 ? String(r[cT]).trim() : '', cM >= 0 ? String(r[cM]).trim() : '',
+      const fila = [hora.length ? hora[1].padStart(2, '0') + ':' + hora[2] : '', cT >= 0 ? telLimpio(r[cT]) : '', cM >= 0 ? String(r[cM]).trim() : '',
         cV >= 0 ? servDe(r[cV]) : '', Number(String(r[cS]).replace(',', '.')) || 0];
       ((porMes[dia.slice(0, 7)] ||= {})[dia] ||= []).push(fila);
       n++;
