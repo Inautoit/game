@@ -1388,10 +1388,23 @@ $('fDet').addEventListener('change', async (e) => {
     }
     const meses = Object.keys(porMes).sort();
     if (!meses.length) throw new Error('no saco ninguna llamada con fecha');
+    // Cloudflare solo deja escribir el índice una vez por segundo: entre mes y mes se espera y, si aun así
+    // rechaza la escritura, se reintenta.
+    const espera = (ms) => new Promise((r) => setTimeout(r, ms));
     for (const [i, m] of meses.entries()) {
       $('stDet').textContent = `Guardando ${nombreMes(m)} (${i + 1}/${meses.length})…`;
-      await api('/api/detalle?mes=' + m, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dias: porMes[m] }) });
+      for (let intento = 1; ; intento++) {
+        try {
+          await api('/api/detalle?mes=' + m, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dias: porMes[m] }) });
+          break;
+        } catch (err) {
+          if (intento >= 4) throw new Error(`no se pudo guardar ${nombreMes(m)} (${String(err.message).slice(0, 80)})`);
+          $('stDet').textContent = `Guardando ${nombreMes(m)}: reintento ${intento}…`;
+          await espera(2000 * intento);
+        }
+      }
       delete cacheDet[m];
+      if (i < meses.length - 1) await espera(1200);
     }
     $('stDet').textContent = `Guardadas ${fmt(n)} llamadas de ${meses.map(nombreMes).join(', ')}` + (malas ? ` (${fmt(malas)} filas sin fecha ignoradas)` : '') + '.';
     e.target.value = '';

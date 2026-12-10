@@ -36,13 +36,18 @@ export async function onRequest({ request, env }) {
       datos[dia] = filas.filter((f) => Array.isArray(f) && f.length === 5).map(([h, t, m, s, seg]) =>
         [String(h).slice(0, 5), String(t).slice(0, 20), String(m).slice(0, 20), s === 'V' || s === '4' ? s : '', Math.max(0, Math.round(+seg) || 0)]);
     }
-    await kv.put(PRE + mes, JSON.stringify(datos));
-    const llamadas = Object.values(datos).reduce((n, f) => n + f.length, 0);
-    const idx = (await indice()).filter((i) => i.mes !== mes);
-    idx.push({ mes, dias: Object.keys(datos).length, llamadas, actualizado: Date.now() });
-    idx.sort((a, b) => a.mes.localeCompare(b.mes));
-    await kv.put(PRE + 'index', JSON.stringify(idx));
-    return json({ ok: true, llamadas });
+    try {
+      await kv.put(PRE + mes, JSON.stringify(datos));
+      const llamadas = Object.values(datos).reduce((n, f) => n + f.length, 0);
+      const idx = (await indice()).filter((i) => i.mes !== mes);
+      idx.push({ mes, dias: Object.keys(datos).length, llamadas, actualizado: Date.now() });
+      idx.sort((a, b) => a.mes.localeCompare(b.mes));
+      await kv.put(PRE + 'index', JSON.stringify(idx));
+      return json({ ok: true, llamadas });
+    } catch (err) {
+      // Normalmente, demasiadas escrituras seguidas en la misma clave (límite de 1 por segundo): reintentar.
+      return json({ error: 'No se pudo guardar, vuelve a intentarlo: ' + String(err && err.message || err).slice(0, 120) }, 429);
+    }
   }
 
   return json({ error: 'Método no soportado' }, 405);
