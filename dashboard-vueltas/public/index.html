@@ -218,12 +218,12 @@
       <div class="section-title hidden" id="detTit"><h2>Vencimiento · contactación por tiempo hablado</h2><span id="stDetRes"></span></div>
       <section class="card hidden" id="detCard">
         <div class="row" style="align-items:flex-end">
-          <label>Desde <input type="date" id="detDesde" /></label>
-          <label>Hasta <input type="date" id="detHasta" /></label>
+          <div class="seg"><button class="sec" id="detVM">Por meses</button><button class="sec" id="detVS">Por semanas</button><button id="detVD">Por días</button></div>
+          <label id="detMesLbl">Mes <select id="detMes"></select></label>
           <div class="seg" style="margin-left:auto"><button id="detJ">Juntas</button><button class="sec" id="det4">4PRO</button><button class="sec" id="detV">Vencimiento</button></div>
         </div>
         <div class="hero" id="detKpis" style="margin:12px 0"></div>
-        <h3 class="chart-t">% de contacto por día <small>· llamadas con 10 s o más hablados ÷ llamadas</small></h3>
+        <h3 class="chart-t"><span id="detGrafTit">% de contacto por día</span> <small>· llamadas con 10 s o más hablados ÷ llamadas</small></h3>
         <div class="leyenda" id="detLeyDia"></div>
         <div class="chart" id="detDias"></div>
         <h3 class="chart-t" style="margin-top:14px">% de contacto por franja de media hora <small>· la línea son las llamadas (eje derecho)</small></h3>

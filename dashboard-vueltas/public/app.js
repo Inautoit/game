@@ -1413,9 +1413,11 @@ $('fDet').addEventListener('change', async (e) => {
     $('stDet').textContent = 'Error leyendo el CSV: ' + err.message;
   }
 });
-let detCamp = '', detRango = '';
+// Vista: por meses (todo lo que hay), por semanas o por días del mes elegido.
+let detCamp = '', detVista = 'dias', detMesElegido = '';
 for (const [btn, c] of [['detJ', ''], ['det4', '4'], ['detV', 'V']]) $(btn).addEventListener('click', () => { detCamp = c; pintarDetalle(); });
-for (const id of ['detDesde', 'detHasta']) $(id).addEventListener('change', () => pintarDetalle());
+for (const [btn, v] of [['detVM', 'mes'], ['detVS', 'sem'], ['detVD', 'dias']]) $(btn).addEventListener('click', () => { detVista = v; pintarDetalle(); });
+$('detMes').addEventListener('change', () => { detMesElegido = $('detMes').value; pintarDetalle(); });
 async function pintarDetalle() {
   if (ESP !== 'up') return;
   const idx = await api('/api/detalle').catch(() => []);
@@ -1428,16 +1430,15 @@ async function pintarDetalle() {
     $('detNota').innerHTML = 'Todavía no hay detalle de llamadas. Sube el CSV en <a href="#origenes" style="color:var(--brand)">＋ Añadir orígenes</a>.';
     return;
   }
-  // Rango por defecto: el último mes con datos, hasta el último día con llamadas.
-  const ult = idx.at(-1).mes;
-  if (detRango !== ult || !$('detDesde').value || !$('detHasta').value) {
-    detRango = ult;
-    const dUlt = Object.keys(await detDeMes(ult)).sort();
-    $('detDesde').value = ult + '-01'; $('detHasta').value = dUlt.at(-1) || ult + '-28';
-  }
-  if ($('detDesde').value > $('detHasta').value) $('detHasta').value = $('detDesde').value;
-  const d0 = $('detDesde').value, d1 = $('detHasta').value;
-  const meses = mesesEntre(d0, d1).filter((m) => idx.some((i) => i.mes === m));
+  // Periodo: con «Por meses», todos los meses con datos; si no, el mes elegido (por defecto el último).
+  const mesesIdx = idx.map((i) => i.mes).sort();
+  if (!mesesIdx.includes(detMesElegido)) detMesElegido = mesesIdx.at(-1);
+  $('detMes').innerHTML = [...mesesIdx].reverse().map((m) => `<option value="${m}"${m === detMesElegido ? ' selected' : ''}>${escapeHtml(nombreMes(m))}</option>`).join('');
+  for (const [btn, v] of [['detVM', 'mes'], ['detVS', 'sem'], ['detVD', 'dias']]) $(btn).classList.toggle('sec', detVista !== v);
+  $('detMesLbl').classList.toggle('hidden', detVista === 'mes');
+  const meses = detVista === 'mes' ? mesesIdx : [detMesElegido];
+  const finMesDe = (m) => { const [y, mm] = m.split('-').map(Number); return isoDia(new Date(y, mm, 0)); };
+  const d0 = meses[0] + '-01', d1 = finMesDe(meses.at(-1));
   const datos = Object.assign({}, ...(await Promise.all(meses.map(detDeMes))));
   const nombres = {};
   for (const m of meses) for (const ag of Object.values(await llamDeMes(m, 'llamg'))) for (const k of Object.keys(ag)) { const [id, ...r] = k.split(' · '); if (r.length) nombres[normGestor(id)] = r.join(' · '); }
@@ -1459,16 +1460,28 @@ async function pintarDetalle() {
   }
   const pc = (a, b) => (b ? fmt((100 * a) / b, 1) + ' %' : '—');
   const campTxt = detCamp === '4' ? '4PRO (Vencimiento_genérico)' : detCamp === 'V' ? 'Vencimiento (Upselling_tecnicos)' : 'las dos campañas';
-  $('stDetRes').textContent = `${fDia(d0)} – ${fDia(d1)} · ${fmt(dias.length)} días · ${campTxt}`;
+  $('stDetRes').textContent = `${detVista === 'mes' ? `${nombreMes(meses[0])} – ${nombreMes(meses.at(-1))}` : nombreMes(meses[0])} · ${fmt(dias.length)} días con llamadas · ${campTxt}`;
   const tile = (l, v, s) => `<div class="hk"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   $('detKpis').innerHTML = tile('% de contacto', pc(co, ll), `${fmt(co)} contactos (≥10 s hablados) de ${fmt(ll)} llamadas`) +
     tile('Contacto único (teléfonos)', pc(telC.size, tel.size), `${fmt(telC.size)} de ${fmt(tel.size)} teléfonos distintos`) +
     tile('Tiempo hablado medio', co ? `${Math.floor(seg / co / 60)}:${String(Math.round((seg / co) % 60)).padStart(2, '0')}` : '—', 'en las llamadas de contacto (min:seg)');
-  // Por día: línea roja del total y, con «Juntas», 4PRO y Vencimiento en gris.
-  const puntos = dias.filter((d) => porDia[d]).map((d) => ({ etq: fDia(d).slice(0, 5), sub: '', mes: d.slice(0, 7), dias: [d] }));
+  // Gráfica por día, semana (lunes a domingo, dentro del mes) o mes: línea roja del total y, con «Juntas», 4PRO y Vencimiento en gris.
+  const conDatos = dias.filter((d) => porDia[d]);
+  const grupos = [];
+  const lunesDe = (d) => { const f = parseFecha(d), w = (f.getDay() + 6) % 7; f.setDate(f.getDate() - w); return isoDia(f); };
+  for (const d of conDatos) {
+    const k = detVista === 'mes' ? d.slice(0, 7) : detVista === 'sem' ? lunesDe(d) : d;
+    if (!grupos.length || grupos.at(-1).k !== k) grupos.push({ k, dias: [] });
+    grupos.at(-1).dias.push(d);
+  }
+  const corto = (m) => nombreMes(m).replace(/ de \d{4}$/, '').slice(0, 3);
+  const puntos = grupos.map((g, i) => ({ etq: detVista === 'mes' ? corto(g.k) : detVista === 'sem' ? `S${i + 1} ${fDia(g.dias[0]).slice(0, 5)}–${fDia(g.dias.at(-1)).slice(0, 5)}` : fDia(g.k).slice(0, 5),
+    sub: '', mes: g.dias[0].slice(0, 7), dias: g.dias }));
+  const sumaG = (ds) => ds.reduce((a, d) => { const x = porDia[d]; a.n += x.n; a.c += x.c; a.V[0] += x.V[0]; a.V[1] += x.V[1]; a[4][0] += x[4][0]; a[4][1] += x[4][1]; return a; }, { n: 0, c: 0, V: [0, 0], 4: [0, 0] });
+  $('detGrafTit').textContent = `% de contacto por ${detVista === 'mes' ? 'mes' : detVista === 'sem' ? 'semana' : 'día'}`;
   const serie = (x, k) => { const [c, n] = k === 'tot' ? [x.c, x.n] : x[k]; return { trat: n ? (100 * c) / n : null, ntrat: [c, n] }; };
   const filas = detCamp ? [['tot', detCamp === '4' ? '4PRO' : 'Vencimiento', true]] : [['4', '4PRO'], ['V', 'Vencimiento'], ['tot', 'Juntas', true]];
-  const datosDia = puntos.map((p) => ({ res: Object.fromEntries(filas.map(([g]) => [g, serie(porDia[p.dias[0]], g)])) }));
+  const datosDia = puntos.map((p) => { const x = sumaG(p.dias); return { res: Object.fromEntries(filas.map(([g]) => [g, serie(x, g)])) }; });
   const estilo = (g) => (g === 'tot' ? { c: 'var(--brand)', w: 3.2, d: '' } : { c: 'var(--s2)', w: 1.6, d: '', gris: true });
   $('detLeyDia').innerHTML = filas.map(([g, nombre]) => `<span style="white-space:nowrap"><i style="background:${estilo(g).c}; height:${g === 'tot' ? 4 : 2}px; width:18px; vertical-align:3px"></i>${nombre}</span>`).join('');
   if (puntos.length) graficaRg($('detDias'), puntos, datosDia, filas, 'trat', estilo); else $('detDias').innerHTML = '<p class="status">Sin llamadas en esas fechas.</p>';
@@ -1506,7 +1519,7 @@ async function pintarDetalle() {
     gs.map((x) => `<tr><td>${escapeHtml(x.k)}</td><td>${escapeHtml(nombres[x.k] || '—')}</td><td class="n">${fmt(x.n)}</td><td class="n">${fmt(x.c)}</td><td class="n"><b>${pc(x.c, x.n)}</b></td>
       <td class="n">${x.c ? `${Math.floor(x.seg / x.c / 60)}:${String(Math.round((x.seg / x.c) % 60)).padStart(2, '0')}` : '—'}</td></tr>`).join('') + '</tbody>';
   $('detNota').textContent = `Contacto = llamada con ${DET_UMBRAL} segundos o más de tiempo hablado (Tiempo Hablado / Talk); menos de ${DET_UMBRAL} es no contacto. ` +
-    'Sale directamente del CSV de llamadas, sin cruzar con la BBDD. Intento = la 1.ª, 2.ª… llamada a un mismo teléfono dentro de las fechas elegidas. Contacto único = teléfonos distintos con alguna llamada de contacto ÷ teléfonos distintos llamados (sin los teléfonos a 0 o mal formados). ' +
+    'Sale directamente del CSV de llamadas, sin cruzar con la BBDD. Intento = la 1.ª, 2.ª… llamada a un mismo teléfono dentro del periodo elegido (el mes, o todo con «Por meses»). Contacto único = teléfonos distintos con alguna llamada de contacto ÷ teléfonos distintos llamados (sin los teléfonos a 0 o mal formados). ' +
     'Upselling_tecnicos = Vencimiento; Vencimiento_genérico = 4PRO.';
 }
 
