@@ -376,7 +376,7 @@ $('fBbdd').addEventListener('change', async (e) => {
 let accDb = null, conexAcc = null;
 if (ESP === 'up') { $('cardAccess').classList.remove('hidden'); $('cardAccessLl').classList.remove('hidden'); $('cardDet').classList.remove('hidden'); }
 if (ESP === 'up') {
-  for (const el of $('res').children) if (!['frTit', 'frCard', 'detTit', 'detCard'].includes(el.id)) el.classList.add('oculto-up');
+  for (const el of $('res').children) if (!['detTit', 'detCard'].includes(el.id)) el.classList.add('oculto-up');
   $('campana').closest('.filters')?.classList.add('oculto-up');
 }
 // Dos tarjetas, una por Access: conexiones («BBDD agent 30 minutos») e informe de llamadas («agent skill 30 minutes»).
@@ -1402,10 +1402,12 @@ for (const id of ['detDesde', 'detHasta']) $(id).addEventListener('change', () =
 async function pintarDetalle() {
   if (ESP !== 'up') return;
   const idx = await api('/api/detalle').catch(() => []);
+  // No depende de la BBDD ni de los commlogs: se enseña siempre.
+  $('res').classList.remove('hidden'); $('vacio').classList.add('hidden');
   $('detTit').classList.remove('hidden'); $('detCard').classList.remove('hidden');
   for (const [btn, c] of [['detJ', ''], ['det4', '4'], ['detV', 'V']]) $(btn).classList.toggle('sec', detCamp !== c);
   if (!idx.length) {
-    for (const id of ['detKpis', 'detDias', 'detFr', 'detGest', 'detLeyDia']) $(id).innerHTML = '';
+    for (const id of ['detKpis', 'detDias', 'detFr', 'detGest', 'detLeyDia', 'detInt', 'detIntT']) $(id).innerHTML = '';
     $('detNota').innerHTML = 'Todavía no hay detalle de llamadas. Sube el CSV en <a href="#origenes" style="color:var(--brand)">＋ Añadir orígenes</a>.';
     return;
   }
@@ -1463,13 +1465,31 @@ async function pintarDetalle() {
     etiqueta: (f) => (f.n ? fmt(pctF(f), 0) + '%' : ''),
     tooltip: (f) => `${tramo(f.franja)}\n${fmt(pctF(f), 1)} % de contacto\n${fmt(f.c)} contactos de ${fmt(f.n)} llamadas`,
   }); else $('detFr').innerHTML = '';
+  // Intentos por teléfono: la 1.ª, 2.ª… llamada a cada teléfono en el rango (por fecha y hora).
+  const MAXI = 6, intent = Array.from({ length: MAXI }, () => ({ n: 0, c: 0 })), primer = Array(MAXI).fill(0);
+  const porTel = {};
+  for (const d of dias) for (const f of datos[d]) if (vale(f) && ok(f[1])) (porTel[f[1]] ||= []).push([d + ' ' + f[0], f[4] >= DET_UMBRAL]);
+  let telCont = 0;
+  for (const ls of Object.values(porTel)) {
+    ls.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+    let pri = -1;
+    ls.forEach(([, cont], i) => { const k = Math.min(i, MAXI - 1); intent[k].n++; if (cont) { intent[k].c++; if (pri < 0) pri = k; } });
+    if (pri >= 0) { primer[pri]++; telCont++; }
+  }
+  const etqI = (i) => (i === MAXI - 1 ? `${MAXI}.º o más` : `${i + 1}.º`);
+  barras($('detInt'), intent.map((x, i) => ({
+    label: etqI(i) + ' intento', segs: [{ v: x.n ? (100 * x.c) / x.n : 0, c: 'var(--brand)' }], top: x.n ? fmt((100 * x.c) / x.n, 1) + ' %' : '—',
+    tip: `${etqI(i)} intento a cada teléfono\n${fmt(x.c)} descuelgues (≥${DET_UMBRAL} s) de ${fmt(x.n)} llamadas · ${pc(x.c, x.n)}`,
+  })), 100);
+  $('detIntT').innerHTML = '<thead><tr><th>Intento</th><th class="n">Llamadas</th><th class="n">Descuelgues (≥10 s)</th><th class="n">% descuelgue</th><th class="n">Teléfonos contactados por 1.ª vez en este intento</th><th class="n">% de los contactados</th></tr></thead><tbody>' +
+    intent.map((x, i) => `<tr><td>${etqI(i)}</td><td class="n">${fmt(x.n)}</td><td class="n">${fmt(x.c)}</td><td class="n"><b>${pc(x.c, x.n)}</b></td><td class="n">${fmt(primer[i])}</td><td class="n">${pc(primer[i], telCont)}</td></tr>`).join('') + '</tbody>';
   // Por gestor: de menos a más % de contacto.
   const gs = Object.entries(porG).map(([k, x]) => ({ k, ...x })).sort((a, b) => b.n - a.n);
   $('detGest').innerHTML = '<thead><tr><th>Matrícula</th><th>Nombre</th><th class="n">Llamadas</th><th class="n">Contactos (≥10 s)</th><th class="n">% contacto</th><th class="n">Hablado medio</th></tr></thead><tbody>' +
     gs.map((x) => `<tr><td>${escapeHtml(x.k)}</td><td>${escapeHtml(nombres[x.k] || '—')}</td><td class="n">${fmt(x.n)}</td><td class="n">${fmt(x.c)}</td><td class="n"><b>${pc(x.c, x.n)}</b></td>
       <td class="n">${x.c ? `${Math.floor(x.seg / x.c / 60)}:${String(Math.round((x.seg / x.c) % 60)).padStart(2, '0')}` : '—'}</td></tr>`).join('') + '</tbody>';
   $('detNota').textContent = `Contacto = llamada con ${DET_UMBRAL} segundos o más de tiempo hablado (Tiempo Hablado / Talk); menos de ${DET_UMBRAL} es no contacto. ` +
-    'Sale directamente del CSV de llamadas, sin cruzar con la BBDD. Contacto único = teléfonos distintos con alguna llamada de contacto ÷ teléfonos distintos llamados (sin los teléfonos a 0 o mal formados). ' +
+    'Sale directamente del CSV de llamadas, sin cruzar con la BBDD. Intento = la 1.ª, 2.ª… llamada a un mismo teléfono dentro de las fechas elegidas. Contacto único = teléfonos distintos con alguna llamada de contacto ÷ teléfonos distintos llamados (sin los teléfonos a 0 o mal formados). ' +
     'Upselling_tecnicos = Vencimiento; Vencimiento_genérico = 4PRO.';
 }
 
@@ -1943,7 +1963,8 @@ async function recalcular() {
   $('stCalc').textContent = `BBDD ${nombreBbdd(bbdd.mes)} · commlogs del ${f(desde)} al ${f(hasta)}`;
   $('res').classList.remove('hidden');
   pintarCampana();
-  if (ESP === 'up') { pintarDetalle(); pintarFranjas(desde, hasta, logs); }
+  // Upsell: solo la contactación por tiempo hablado (CSV de llamadas).
+  if (ESP === 'up') pintarDetalle();
   if (!ESP && (!PROG || PROG === 'to' || PROG === 'sa')) pintarReporte();
   else { $('repTit').classList.add('hidden'); $('repCard').classList.add('hidden'); }
 }
@@ -2475,3 +2496,6 @@ for (const l of ['A', 'B']) {
 }
 $('btnCompMes').addEventListener('click', () => { fijarDias('mes'); comparar(); });
 $('btnCompHoy').addEventListener('click', () => { fijarDias('semana'); comparar(); });
+
+// Upsell: la sección de llamadas no espera a la BBDD ni a los commlogs.
+if (ESP === 'up') pintarDetalle();
