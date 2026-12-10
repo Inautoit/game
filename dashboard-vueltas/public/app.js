@@ -374,7 +374,11 @@ $('fBbdd').addEventListener('change', async (e) => {
 // por día y franja de media hora y solo se guarda esa suma. El Access es un acumulado del año:
 // cada subida sustituye los días que trae y deja el resto.
 let accDb = null, conexAcc = null;
-if (ESP === 'up') { $('cardAccess').classList.remove('hidden'); $('cardAccessLl').classList.remove('hidden'); $('cardDet').classList.remove('hidden'); }
+// Upsell: en «Añadir orígenes» solo se sube el CSV de llamadas de Vencimiento y 4PRO.
+if (ESP === 'up') {
+  $('cardDet').classList.remove('hidden');
+  for (const el of $('vistaOrig').querySelectorAll('section.card')) if (el.id !== 'cardDet') el.classList.add('oculto-up');
+}
 if (ESP === 'up') {
   for (const el of $('res').children) if (!['detTit', 'detCard'].includes(el.id)) el.classList.add('oculto-up');
   $('campana').closest('.filters')?.classList.add('oculto-up');
