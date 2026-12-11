@@ -222,7 +222,11 @@
           <label id="detMesLbl">Mes <select id="detMes"></select></label>
           <div class="seg" style="margin-left:auto"><button id="detJ">Juntas</button><button class="sec" id="det4">4PRO</button><button class="sec" id="detV">Vencimiento</button></div>
         </div>
-        <div class="hero" id="detKpis" style="margin:12px 0"></div>
+        <div class="row" style="margin:12px 0 0; align-items:center; gap:10px">
+          <span style="font-size:13px; color:var(--text-2)">Contacto único:</span>
+          <div class="seg"><button id="detUT">Todos los teléfonos</button><button class="sec" id="detUB">En base a la BBDD</button></div>
+        </div>
+        <div class="hero" id="detKpis" style="margin:10px 0 12px"></div>
         <h3 class="chart-t"><span id="detGrafTit">% de contacto por día</span> <small>· llamadas con 10 s o más hablados ÷ llamadas</small></h3>
         <div class="leyenda" id="detLeyDia"></div>
         <div class="chart" id="detDias"></div>
@@ -432,6 +436,14 @@
         <label>CSV de llamadas <input type="file" id="fDet" accept=".csv,.txt" /></label>
       </div>
       <div class="status" id="stDet"></div>
+      <h3 style="margin:16px 0 4px; font-size:15px">BBDD de Vencimiento y 4PRO (para el contacto único)</h3>
+      <p class="sub">El Excel del reparto del mes (pestañas «Reparto 4Pro» y «Reparto Vencimiento»). Solo se guardan el número de instalación y sus teléfonos (MISC46, PHONE, PHONE2, PHONE_TITULAR_1 y PHONE_TITULAR_2). Sirve para el contacto único «en base a la BBDD». Cada subida sustituye la BBDD de ese mes.</p>
+      <div class="row">
+        <label>Excel de la BBDD <input type="file" id="fDetBb" accept=".xlsx,.xls" /></label>
+        <label>Mes <input type="month" id="detBbMes" /></label>
+        <button id="btnDetBb" disabled>Guardar BBDD</button>
+      </div>
+      <div class="status" id="stDetBb"></div>
     </section>
     <section class="card hidden" id="cardAccessLl">
       <h2>Informe de llamadas (Access)</h2>

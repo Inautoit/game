@@ -1413,6 +1413,65 @@ $('fDet').addEventListener('change', async (e) => {
     $('stDet').textContent = 'Error leyendo el CSV: ' + err.message;
   }
 });
+// BBDD de Vencimiento y 4PRO del mes (instalación y teléfonos), solo para el contacto único «en base a la BBDD».
+const cacheDetBb = {};
+const detBbDeMes = (m) => (cacheDetBb[m] ||= api('/api/detalle?tipo=bb&mes=' + m).catch(() => ({})));
+const telNorm = (t) => { const s = String(t ?? ''); if (/e/i.test(s)) return ''; let d = s.replace(/\.0+$/, '').replace(/\D/g, '').replace(/^0+/, ''); if (d.length === 11 && d.startsWith('34')) d = d.slice(2); return d.length >= 6 ? d : ''; };
+let detBbCarga = null;
+$('fDetBb').addEventListener('change', async (e) => {
+  const f = e.target.files[0];
+  detBbCarga = null; $('btnDetBb').disabled = true;
+  if (!f) return;
+  try {
+    $('stDetBb').textContent = `Leyendo ${f.name}…`;
+    const wb = XLSX.read(await f.arrayBuffer(), { dense: true });
+    const inst = {}, porCamp = { 4: 0, V: 0 };
+    let sinTel = 0;
+    for (const nombre of wb.SheetNames) {
+      const camp = /4\s*pro/i.test(nombre) ? '4' : /venc/i.test(nombre) ? 'V' : '';
+      if (!camp) continue;
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[nombre], { defval: '', raw: true });
+      const cols = Object.keys(rows[0] || {});
+      const ci = cols.find((c) => normCol(c) === 'numerodeinstalacion') || cols.find((c) => P_ID.some((p) => p.test(c.trim())));
+      const ct = cols.filter((c) => /^(phone|telefono|misc46)/.test(normCol(c)));
+      if (!ci) continue;
+      for (const r of rows) {
+        const id = String(r[ci] ?? '').trim().replace(/\.0+$/, '');
+        if (!id) continue;
+        const tels = [...new Set(ct.map((c) => telNorm(r[c])).filter(Boolean))];
+        if (!tels.length) sinTel++;
+        if (!inst[id]) porCamp[camp]++;
+        inst[id] = [camp, [...new Set([...(inst[id]?.[1] || []), ...tels])]];
+      }
+    }
+    if (!Object.keys(inst).length) throw new Error('no encuentro las pestañas de 4PRO y Vencimiento con Numero_de_Instalacion');
+    detBbCarga = inst;
+    $('detBbMes').value = mesDeNombre(f.name) || $('detBbMes').value;
+    $('stDetBb').textContent = `4PRO: ${fmt(porCamp[4])} instalaciones · Vencimiento: ${fmt(porCamp.V)}` + (sinTel ? ` · ${fmt(sinTel)} sin teléfono` : '') +
+      ($('detBbMes').value ? '' : ' — elige el mes');
+    $('btnDetBb').disabled = false;
+  } catch (err) {
+    $('stDetBb').textContent = 'Error leyendo la BBDD: ' + err.message;
+  }
+});
+$('btnDetBb').addEventListener('click', async () => {
+  const mes = $('detBbMes').value;
+  if (!detBbCarga || !mes) { $('stDetBb').textContent = 'Elige el mes de la BBDD.'; return; }
+  $('btnDetBb').disabled = true;
+  try {
+    await api('/api/detalle?tipo=bb&mes=' + mes, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ inst: detBbCarga }) });
+    delete cacheDetBb[mes];
+    $('stDetBb').textContent = `Guardada la BBDD de ${nombreMes(mes)} (${fmt(Object.keys(detBbCarga).length)} instalaciones).`;
+    detBbCarga = null; $('fDetBb').value = '';
+    pintarDetalle();
+  } catch (err) {
+    $('stDetBb').textContent = 'Error guardando: ' + String(err.message).slice(0, 120);
+    $('btnDetBb').disabled = false;
+  }
+});
+let detUni = 'tel';
+for (const [btn, u] of [['detUT', 'tel'], ['detUB', 'bbdd']]) $(btn).addEventListener('click', () => { detUni = u; pintarDetalle(); });
+
 // Vista: por meses (todo lo que hay), por semanas o por días del mes elegido.
 let detCamp = '', detVista = 'dias', detMesElegido = '';
 for (const [btn, c] of [['detJ', ''], ['det4', '4'], ['detV', 'V']]) $(btn).addEventListener('click', () => { detCamp = c; pintarDetalle(); });
@@ -1459,11 +1518,46 @@ async function pintarDetalle() {
     acum(porG, normGestor(f[2]) || '(sin matrícula)', f, cont);
   }
   const pc = (a, b) => (b ? fmt((100 * a) / b, 1) + ' %' : '—');
+  // Contacto único «en base a la BBDD»: cada instalación de la BBDD del mes de la llamada cuenta una vez;
+  // tratada si se llamó a alguno de sus teléfonos, contactada si alguna de esas llamadas tiene 10 s o más.
+  for (const [btn, u] of [['detUT', 'tel'], ['detUB', 'bbdd']]) $(btn).classList.toggle('sec', detUni !== u);
+  let uniTile;
+  if (detUni === 'bbdd') {
+    const bbs = Object.fromEntries(await Promise.all(meses.map(async (m) => [m, await detBbDeMes(m)])));
+    const conBb = meses.filter((m) => Object.keys(bbs[m]).length);
+    if (!conBb.length) {
+      uniTile = ['Contacto único (BBDD)', '—', `No hay BBDD de ${meses.length > 1 ? 'estos meses' : nombreMes(meses[0])}: súbela en «Añadir orígenes»`];
+    } else {
+      const trat = new Set(), cont = new Set(), porTelMes = {};
+      let total = 0;
+      for (const m of conBb) {
+        const ix = (porTelMes[m] = {});
+        for (const [id, [camp, tels]] of Object.entries(bbs[m])) {
+          if (detCamp && camp !== detCamp) continue;
+          total++;
+          for (const t of tels) (ix[t] ||= []).push(m + '|' + id);
+        }
+      }
+      for (const d of dias) {
+        const ix = porTelMes[d.slice(0, 7)];
+        if (!ix) continue;
+        for (const f of datos[d]) {
+          if (!vale(f) || !ix[f[1]]) continue;
+          for (const k of ix[f[1]]) { trat.add(k); if (f[4] >= DET_UMBRAL) cont.add(k); }
+        }
+      }
+      const faltan = meses.filter((m) => !conBb.includes(m));
+      uniTile = ['Contacto único (BBDD)', pc(cont.size, trat.size), `${fmt(cont.size)} de ${fmt(trat.size)} instalaciones llamadas · ${fmt(total - trat.size)} de la BBDD sin llamar` +
+        (faltan.length ? ` · sin BBDD: ${faltan.map(nombreMes).join(', ')}` : '')];
+    }
+  } else {
+    uniTile = ['Contacto único (teléfonos)', pc(telC.size, tel.size), `${fmt(telC.size)} de ${fmt(tel.size)} teléfonos distintos`];
+  }
   const campTxt = detCamp === '4' ? '4PRO (Vencimiento_genérico)' : detCamp === 'V' ? 'Vencimiento (Upselling_tecnicos)' : 'las dos campañas';
   $('stDetRes').textContent = `${detVista === 'mes' ? `${nombreMes(meses[0])} – ${nombreMes(meses.at(-1))}` : nombreMes(meses[0])} · ${fmt(dias.length)} días con llamadas · ${campTxt}`;
   const tile = (l, v, s) => `<div class="hk"><div class="l">${l}</div><div class="v">${v}</div><div class="s">${s}</div></div>`;
   $('detKpis').innerHTML = tile('% de contacto', pc(co, ll), `${fmt(co)} contactos (≥10 s hablados) de ${fmt(ll)} llamadas`) +
-    tile('Contacto único (teléfonos)', pc(telC.size, tel.size), `${fmt(telC.size)} de ${fmt(tel.size)} teléfonos distintos`) +
+    tile(...uniTile) +
     tile('Tiempo hablado medio', co ? `${Math.floor(seg / co / 60)}:${String(Math.round((seg / co) % 60)).padStart(2, '0')}` : '—', 'en las llamadas de contacto (min:seg)');
   // Gráfica por día, semana (lunes a domingo, dentro del mes) o mes: línea roja del total y, con «Juntas», 4PRO y Vencimiento en gris.
   const conDatos = dias.filter((d) => porDia[d]);
