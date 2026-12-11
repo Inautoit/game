@@ -1547,7 +1547,7 @@ async function pintarDetalle() {
         }
       }
       const faltan = meses.filter((m) => !conBb.includes(m));
-      uniTile = ['Contacto único (BBDD)', pc(cont.size, trat.size), `${fmt(cont.size)} de ${fmt(trat.size)} instalaciones llamadas · ${fmt(total - trat.size)} de la BBDD sin llamar` +
+      uniTile = ['Contacto único (BBDD)', pc(cont.size, trat.size), `${fmt(cont.size)} de ${fmt(trat.size)} instalaciones llamadas · <b>${pc(cont.size, total)} de toda la BBDD contactada</b> (${fmt(cont.size)} de ${fmt(total)}) · ${fmt(total - trat.size)} sin llamar` +
         (faltan.length ? ` · sin BBDD: ${faltan.map(nombreMes).join(', ')}` : '')];
     }
   } else {
