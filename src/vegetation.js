@@ -36,7 +36,7 @@ function rock(seed) { const g = new THREE.IcosahedronGeometry(1, 3), p = g.attri
 
 export class Vegetation {
   constructor(scene, terrain, roads, A, renderer, q) {
-    this.t = terrain; this.scene = scene; this.q = q; uNear.value = q.trees; const r = rng(99);
+    this.t = terrain; this.scene = scene; this.q = q; this.A = A; uNear.value = q.trees; const r = rng(99);
     // ---- reparto ----
     this.cells = Array.from({ length: CN * CN }, () => []); this.rocks = Array.from({ length: CN * CN }, () => []);
     const put = (arr, x, z, o) => arr[Math.min(CN - 1, Math.floor((z + HALF) / CS)) * CN + Math.min(CN - 1, Math.floor((x + HALF) / CS))].push(o), S = q.treeStep, tmp = {};
@@ -111,6 +111,15 @@ export class Vegetation {
   *around(list, x, z, R) { const a = Math.max(0, Math.floor((x - R + HALF) / CS)), b = Math.min(CN - 1, Math.floor((x + R + HALF) / CS)), c = Math.max(0, Math.floor((z - R + HALF) / CS)), d = Math.min(CN - 1, Math.floor((z + R + HALF) / CS)); for (let j = c; j <= d; j++) for (let i = a; i <= b; i++) yield* list[j * CN + i]; }
   trees(x, z, R) { return this.around(this.cells, x, z, R); }
 
+  // Para la foto: árboles completos hasta mucho más lejos y hierba tupida, en cualquier aparato
+  boost(on) {
+    if (on) {
+      this.keep = { near: this.near, max: this.max, R: uNear.value, q: this.q, grass: this.grass, gA: this.gA }; const M = this.max = 2600; uNear.value = 300; for (const o of this.near.flat()) o.visible = false; if (this.grass) this.grass.visible = false;
+      this.near = this.near.map((o) => { const n = o.map((s) => { const x = new THREE.InstancedMesh(s.geometry, s.material, M); x.frustumCulled = false; x.castShadow = x.receiveShadow = true; this.scene.add(x); return x; }); n[0].instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(M * 3), 3); return n; });
+      this.q = { ...this.q, grass: 26000, grassStep: .52, farTrees: 9e3 }; this._grass(this.A, this.q);
+    } else if (this.keep) { const k = this.keep; for (const o of this.near.flat()) { this.scene.remove(o); o.dispose(); } this.scene.remove(this.grass); this.grass.geometry.dispose(); this.grass.dispose(); this.near = k.near; this.max = k.max; uNear.value = k.R; this.q = k.q; this.grass = k.grass; this.gA = k.gA; for (const o of this.near.flat()) o.visible = true; if (this.grass) this.grass.visible = true; this.keep = null; }
+    this.ref.set(1e9, 0, 0); this.gref?.set(1e9, 0, 0);
+  }
   update(p) {
     const { _m: m, _Q: Q, _p: P, _s: S, _y: Y } = this;
     if (p.distanceToSquared(this.ref) > 64) {

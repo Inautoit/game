@@ -19,6 +19,7 @@
   <div class="speed"><canvas id="tach"></canvas><div><b id="kmh">0</b><span>km/h</span><i id="gear">N</i></div></div>
   <div class="tools"><button id="btilt" hidden>Controles</button><button id="bcam">Cámara</button><button id="breset">A la carretera</button><button id="bpause">Pausa</button></div>
 </section>
+<button id="seeview" hidden>Ver mirador</button>
 <div id="toast" role="status"><b></b><span></span></div>
 
 <section id="touch" aria-hidden="true">
@@ -33,7 +34,7 @@
   <h2>Color</h2><div id="colors"></div>
   <h2>Hora</h2><div class="seg times"></div>
   <button id="start" class="main">Conducir</button>
-  <dl class="keys"><dt>W A S D</dt><dd>conducir, también con las flechas</dd><dt>Espacio</dt><dd>freno de mano</dd><dt>C</dt><dd>cambiar de cámara</dd><dt>M</dt><dd>mapa y viaje rápido</dd><dt>R</dt><dd>volver a la carretera</dd></dl>
+  <dl class="keys"><dt>W A S D</dt><dd>conducir, también con las flechas</dd><dt>Espacio</dt><dd>freno de mano</dd><dt>C</dt><dd>cambiar de cámara</dd><dt>M</dt><dd>mapa y viaje rápido</dd><dt>V</dt><dd>ver el mirador al pasar por uno</dd><dt>R</dt><dd>volver a la carretera</dd></dl>
 </section>
 
 <section id="pause">
@@ -57,6 +58,11 @@
     <p class="more">Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY, editados), Andreabarata, EverydaySounds, JorisDJN, jerry.berumen (CC BY) y mrpeet (CC BY-NC).</p>
     <p class="more">También: H claxon, L luces, T cambia la hora, N silencia. Arrastra para mirar alrededor. Con mando: gatillos para acelerar y frenar, A freno de mano, Y cámara, B claxon, X volver a la carretera.</p>
   </div>
+</section>
+
+<section id="photo">
+  <div class="wait"><b id="pname"></b><div class="track"><i id="pbar"></i></div><span>Preparando la foto</span></div>
+  <button id="pback">Volver a conducir</button>
 </section>
 
 <section id="map">

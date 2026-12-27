@@ -89,3 +89,13 @@ select { display: block; width: 100%; height: 46px; border: 1px solid #a9ada8; b
 @media (max-height: 460px) { #menu > p:first-of-type { display: none; } #menu #carsub { display: none; } #menu { padding: 14px 28px; } #menu h1 { font-size: 40px; } #menu p { font-size: 15px; margin-top: 4px; max-width: none; } #menu h2 { margin: 8px 0 5px; } #colors button { width: 40px; height: 40px; } #start { margin-top: 14px; min-height: 48px; padding: 12px 30px; } .keys { margin-top: 14px; } }
 
 label[hidden] { display: none !important; }
+
+/* mirador */
+#seeview { display: none; position: fixed; left: 50%; bottom: 26px; transform: translateX(-50%); background: #fff; color: var(--ink); font: 700 24px/1 var(--d); padding: 16px 30px; min-height: 56px; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, .4); }
+[data-mode=drive] #seeview:not([hidden]) { display: block; }
+[data-mode=photo] #photo { display: block; inset: 0; pointer-events: none; } [data-mode=photo] #toast { display: none; }
+#photo .wait { position: absolute; inset: 0; background: var(--ink); display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14px; opacity: 0; transition: opacity .5s; } #photo .wait b { font: 700 clamp(34px, 6vw, 60px)/1 var(--d); text-align: center; padding: 0 20px; } #photo .track { width: min(340px, 70vw); }
+#photo.busy .wait { opacity: 1; transition: none; }
+#pback { position: absolute; right: 20px; top: 18px; background: rgba(12, 17, 21, .55); min-height: 44px; padding: 0 16px; border-radius: 6px; font-weight: 500; pointer-events: auto; transition: opacity .4s; } #photo.idle #pback { opacity: 0; }
+[data-mode=photo] #game { cursor: grab; }
+@media (max-width: 900px) { #seeview { bottom: 150px; } }

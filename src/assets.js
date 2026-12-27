@@ -41,4 +41,9 @@ export async function loadAssets(onProgress, low) {
     asphalt: tex(asp), asphaltN: tex(aspN, false), bark: tex(bark), fir: tex(fir, true, false), leaves: tex(leaves, true, false), tufts: tex(tufts, true, false),
   };
 }
+// Texturas del suelo a tamaño completo para la foto, si el juego va con las reducidas. Devuelve cómo deshacerlo
+export async function fullGround(A) {
+  if (A.ground.image.width >= 1024) return () => {}; const L = (l) => Promise.all(l.map((n) => image(`tex/${n}.jpg`))), [d, n] = await Promise.all([L(['grass', 'forest', 'rock', 'snow', 'gravel']), L(['grass_n', 'rock_n', 'gravel_n'])]), put = (t, i) => { t.dispose(); t.image = i; t.needsUpdate = true; }, a = A.ground.image, b = A.groundN.image;
+  put(A.ground, texArray(d, 1024, true).image); put(A.groundN, texArray(n, 1024, false).image); return () => { put(A.ground, a); put(A.groundN, b); };
+}
 export const loadSky = async (n) => tex(await image(`tex/sky_${n}.jpg`), true, false);

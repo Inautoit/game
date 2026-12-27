@@ -19,6 +19,7 @@ export class Terrain {
     const cov = this.cov, wh = new Float32Array(N * N), w = new Float32Array(N * N), D = this.D = new Float32Array(N * N).fill(99), R = 23, rc = Math.ceil(R / C);
     const stamp = (x, y, z) => { const ci = Math.round((x + HALF) / C), cj = Math.round((z + HALF) / C); for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) { const d2 = (i * C - HALF - x) ** 2 + (j * C - HALF - z) ** 2; if (d2 > R * R) continue; const o = j * N + i, q = 1 / (d2 * d2 + 1); wh[o] += y * q; w[o] += q; const d = Math.sqrt(d2); if (d < D[o]) D[o] = d; } };
     for (const e of roads.edges) for (let i = 0; i < e.n; i++) if (!roads.tunnel(e, e.s[i], -1)) stamp(e.x[i], e.y[i], e.z[i]);
+    for (const v of roads.views) for (let u = -20; u <= 20; u += 2) { const o = roads.at(v.e, v.s + u, {}), w = roads.lay(v, u), y = o.y - o.bank * v.g * HW; for (let l = 2; l < w + 1.9; l += 2) { const q = Math.min(l, w); stamp(o.x + o.tz * v.g * q, y, o.z - o.tx * v.g * q); } }
     for (const nd of roads.nodes) for (let a = 0; a < 24; a++) for (let r = 3; r < 16; r += 2.5) { const x = nd.x + Math.cos(a * .2618) * r, z = nd.z + Math.sin(a * .2618) * r, j = roads.junction(x, z); if (j.d < HW + .3) stamp(x, j.y, z); }
     for (let o = 0; o < N * N; o++) if (D[o] < 90) { if (cov[o] === 1) { D[o] = 99; continue; } const r = wh[o] / w[o] - .3; H[o] = lerp(r, H[o], sstep(HW + 2.4, cov[o] ? cov[o] / 5 : 22, D[o])); }
     this._maps(); this._mesh(A); this._far(A); this._water();
@@ -53,6 +54,7 @@ export class Terrain {
     const r = this.roads.nearest(x, z, 16), t = this.h(x, z); this.kind = 2; if (!r) return t;
     if (r.tun) { if (y > r.y + 7 || r.dist > 12) return t; this.kind = 0; return r.y + sstep(HW + .1, HW + .4, r.dist) * .12; }
     const j = this.roads.junction(x, z); if (j) { r.dist = j.d; r.y = j.y; }
+    if (r.e.lay && r.dist > HW - .1) r.dist = Math.max(0, r.dist - this.roads.bay(r));
     if (r.dist < HW) { this.kind = 0; return r.y; }
     if (r.dist < HW + 1.6) { this.kind = 1; return lerp(r.y, t, (r.dist - HW) / 1.6); }
     return t;
@@ -150,16 +152,24 @@ export class Terrain {
   }
 
   // Sierra lejana, fuera del mapa jugable
+  // Sierra lejana: crestas quebradas, y roca, nieve y bosque pintados por píxel
   _far(A) {
-    const n = 256, p = [], c = [], idx = [], col = new THREE.Color();
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
-      const x = (i - 128) * 100, z = (j - 128) * 100, e = Math.max(Math.abs(x), Math.abs(z)); let h = A.far[j * n + i];
-      if (e < 2550) h -= 260;
-      p.push(x, h, z); const t = h + (noise(i * .7, j * .7) - .5) * 160; col.setRGB(.05, .065, .03).lerp(new THREE.Color(.17, .165, .16), sstep(260, 400, t)).lerp(new THREE.Color(.72, .76, .84), sstep(400, 520, t)); c.push(col.r, col.g, col.b);
-      if (i < n - 1 && j < n - 1) { const o = j * n + i, q = (k) => Math.max(Math.abs((k % n - 128) * 100), Math.abs((Math.floor(k / n) - 128) * 100)) < 2350; if (!(q(o) && q(o + 1) && q(o + n) && q(o + n + 1))) idx.push(o, o + n, o + 1, o + 1, o + n, o + n + 1); }
+    const at = (x, z) => { const u = clamp(x / 100 + 128, 0, 254.999), v = clamp(z / 100 + 128, 0, 254.999), i = u | 0, j = v | 0, a = u - i, b = v - j, o = j * 256 + i, F = A.far; return (F[o] * (1 - a) + F[o + 1] * a) * (1 - b) + (F[o + 256] * (1 - a) + F[o + 257] * a) * b; };
+    const ridge = (x, z, s, k) => 1 - Math.abs(noise(x / s + k, z / s + k * 3) * 2 - 1), mat = patch(new THREE.MeshLambertMaterial(), 'farland', {
+      uniforms: { tD: { value: A.ground }, tDN: { value: A.groundN } }, vpars: 'varying vec3 vWP, vWN;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvWP = position; vWN = normal;']],
+      fpars: 'precision highp sampler2DArray; uniform sampler2DArray tD, tDN; varying vec3 vWP, vWN; vec3 fN;' + AMB_PARS, frag: [AMBIENT, ['#include <map_fragment>', `
+        vec3 n = normalize(vWN), bw = pow(abs(n), vec3(3.)); bw /= bw.x + bw.y + bw.z; vec3 r = vec3(0.), m = vec3(0.);
+        for (int i = 0; i < 3; i++) { float s = i == 0 ? .0009 : i == 1 ? .0031 : .011, w = i == 0 ? .9 : i == 1 ? 1. : .55; r += (texture(tD, vec3(vWP.zy * s, 2.)).rgb * bw.x + texture(tD, vec3(vWP.xz * s, 2.)).rgb * bw.y + texture(tD, vec3(vWP.xy * s, 2.)).rgb * bw.z) * w / 2.45;
+          vec3 a = texture(tDN, vec3(vWP.zy * s, 1.)).xyz * 2. - 1., b = texture(tDN, vec3(vWP.xz * s, 1.)).xyz * 2. - 1., c = texture(tDN, vec3(vWP.xy * s, 1.)).xyz * 2. - 1.; m += w * (vec3(0., a.y, a.x) * bw.x + vec3(b.x, 0., -b.y) * bw.y + vec3(c.x, c.y, 0.) * bw.z); }
+        fN = normalize(n + m * .85); float k = (r.g - .4) * 2., h = vWP.y;
+        vec3 rock = r * r * 1.5 + .02, wood = vec3(.040, .056, .024) * (.6 + r.g), c = mix(wood, rock, smoothstep(230., 330., h + k * 130.));
+        c = mix(c, rock, smoothstep(.72, .55, n.y)); c = mix(c, vec3(.74, .78, .86), smoothstep(370., 470., h + k * 170.) * smoothstep(.50, .74, fN.y + k * .16)); diffuseColor.rgb = c;`],
+        ['#include <normal_fragment_begin>', 'float faceDirection = 1.; vec3 normal = normalize((viewMatrix * vec4(fN, 0.)).xyz); vec3 nonPerturbedNormal = normal;']] });
+    for (const [st, a, b, dy] of [[50, 2350, 7500, 0], [100, 7400, 12700, -25]]) {
+      const n = Math.round(2 * b / st) + 1, p = new Float32Array(n * n * 3), idx = [], q = (o) => Math.max(Math.abs((o % n) * st - b), Math.abs((o / n | 0) * st - b)) < a;
+      for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const x = i * st - b, z = j * st - b, o = j * n + i, e = Math.max(Math.abs(x), Math.abs(z)); let h = at(x, z); const w = sstep(190, 430, h) * sstep(2500, 3300, e); h += w * ((ridge(x, z, 520, 7) - .55) * 150 + (ridge(x, z, 210, 3) - .5) * 70); if (e < 2550) h -= 260; p[o * 3] = x; p[o * 3 + 1] = h + dy; p[o * 3 + 2] = z; if (i < n - 1 && j < n - 1 && !(q(o) && q(o + 1) && q(o + n) && q(o + n + 1))) idx.push(o, o + n, o + 1, o + 1, o + n, o + n + 1); }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3)); g.setIndex(idx); g.computeVertexNormals(); this.group.add(new THREE.Mesh(g, mat));
     }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); g.setIndex(idx); g.computeVertexNormals();
-    this.group.add(new THREE.Mesh(g, patch(new THREE.MeshLambertMaterial({ vertexColors: true }), 'farland', { fpars: AMB_PARS, frag: [AMBIENT] })));
   }
   _water() {
     const g = new THREE.PlaneGeometry(1500, 900); g.rotateX(-Math.PI / 2);

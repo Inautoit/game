@@ -2,7 +2,7 @@ import { clamp } from './util.js';
 
 // Teclado, mando y táctil reunidos en un único estado analógico.
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand' };
-const PRESS = { KeyC: 'camera', KeyR: 'reset', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'horn', KeyL: 'lights', KeyN: 'mute', KeyT: 'time' };
+const PRESS = { KeyC: 'camera', KeyR: 'reset', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'horn', KeyL: 'lights', KeyN: 'mute', KeyT: 'time', KeyV: 'view' };
 
 export class Input {
   constructor(canvas) {
@@ -42,7 +42,7 @@ export class Input {
   pad() { return [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected); }
   // Pasa el foco al botón visible más cercano en esa dirección
   move(dx, dy) {
-    const all = [...document.querySelectorAll('#menu, #pause, #map')].flatMap((s) => [...s.querySelectorAll('button, input, select')]).filter((e) => e.getClientRects().length), at = document.activeElement; if (!all.length) return;
+    const all = [...document.querySelectorAll('#menu, #pause, #map, #photo')].flatMap((s) => [...s.querySelectorAll('button, input, select')]).filter((e) => e.getClientRects().length), at = document.activeElement; if (!all.length) return;
     if (!all.includes(at)) { (all.find((e) => e.classList.contains('main')) || all[0]).focus(); return; }
     if (dx && at.matches('select')) { const i = clamp(at.selectedIndex + dx, 0, at.length - 1); if (i !== at.selectedIndex) { at.selectedIndex = i; at.dispatchEvent(new Event('change')); } return; }
     if (dx && at.type === 'range') { dx > 0 ? at.stepUp() : at.stepDown(); at.dispatchEvent(new Event('input')); return; }
@@ -60,7 +60,7 @@ export class Input {
   read(dt) {
     const k = this.k, t = this.t, o = this.out ||= {}; let st = (k.left ? 1 : 0) - (k.right ? 1 : 0), thr = k.up ? 1 : 0, brk = k.down ? 1 : 0, hand = !!k.hand, analog = false;
     if (this.tilting) { if (this.lv) { st = this.lv; analog = true; } } else if (t.steer) { st = t.steer; analog = true; } thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hand = hand || t.hand;
-    const g = this.pad(); if (g) { this.gpPrev[0] = (g.buttons[0]?.value || 0) > .5; const x = g.axes[0] || 0; if (Math.abs(x) > .1) { st = -Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; analog = true; } const b = (i) => g.buttons[i]?.value || 0; thr = Math.max(thr, b(7)); brk = Math.max(brk, b(6)); hand = hand || b(0) > .5; const map = { 3: 'camera', 1: 'horn', 9: 'pause', 8: 'map', 2: 'reset', 12: 'lights' }; for (const i in map) { const d = b(i) > .5; if (d && !this.gpPrev[i]) this.fire(map[i]); this.gpPrev[i] = d; } const rx = g.axes[2] || 0, ry = g.axes[3] || 0; if (Math.hypot(rx, ry) > .2) { this.look.x = -rx * 2.4; this.look.y = ry * .5; this.look.idle = 0; } }
+    const g = this.pad(); if (g) { this.gpPrev[0] = (g.buttons[0]?.value || 0) > .5; const x = g.axes[0] || 0; if (Math.abs(x) > .1) { st = -Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; analog = true; } const b = (i) => g.buttons[i]?.value || 0; thr = Math.max(thr, b(7)); brk = Math.max(brk, b(6)); hand = hand || b(0) > .5; const map = { 3: 'camera', 1: 'horn', 9: 'pause', 8: 'map', 2: 'reset', 12: 'lights', 13: 'view' }; for (const i in map) { const d = b(i) > .5; if (d && !this.gpPrev[i]) this.fire(map[i]); this.gpPrev[i] = d; } const rx = g.axes[2] || 0, ry = g.axes[3] || 0; if (Math.hypot(rx, ry) > .2) { this.look.x = -rx * 2.4; this.look.y = ry * .5; this.look.idle = 0; } }
     this.look.idle += dt; if (this.look.idle > 1.6 && !this.dragging()) { const q = Math.exp(-dt * 3.5); this.look.x *= q; this.look.y *= q; }
     o.steer = st; o.thr = thr; o.brk = brk; o.hand = hand; o.analog = analog; return o;
   }

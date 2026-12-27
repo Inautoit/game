@@ -18,6 +18,12 @@ const TUNNELS = [
   [7, 2400, 2760, 'Túnel del Refugio', 0], [8, 300, 590, 'Túnel de la Sierra', 1], [8, 1620, 1780, 'Túnel del Mirador', 0],
 ];
 
+// Miradores: [tramo, metro, lado del valle (1 izquierda), nombre, lado desde el que se hace la foto]. Cada uno tiene su apartadero
+const VIEWS = [
+  [2, 3819, 1, 'Alto del Puerto', -1], [3, 1475, -1, 'La Cima', 1], [4, 2300, -1, 'Collado Sur', 1], [8, 235, -1, 'Refugio del Norte', 1], [0, 760, -1, 'Orilla del Lago', 1],
+  [2, 2075, -1, 'Balcón del Pueblo', 1], [6, 1315, -1, 'Peña del Este', 1], [7, 1811, -1, 'Barranco', 1], [8, 1315, -1, 'Balcón de la Sierra', 1], [5, 459, -1, 'Claro del Bosque', 1],
+];
+
 // Suaviza la rasante: llana al llegar al cruce y sin cambios bruscos de pendiente (radio vertical mínimo de 650 m)
 function profile(p, ya, yb) {
   const m = p.length / 3, y = new Float32Array(m), lim = 16 / 650; for (let i = 0; i < m; i++) y[i] = p[i * 3 + 1];
@@ -35,6 +41,7 @@ export class Roads {
     this.nodes = data.nodes.map((n, i) => ({ ...n, id: i, edges: [] }));
     this.edges = data.edges.map((e, id) => this._edge({ ...e, p: profile(e.p, data.nodes[e.a].y, data.nodes[e.b].y) }, id));
     this.tunnels = TUNNELS.map(([id, a, b, name, hue]) => { const t = { e: this.edges[id], a, b, name, hue, L: b - a }; t.e.tun.push(t); return t; });
+    this.views = VIEWS.map(([id, s, g, name, d]) => { const e = this.edges[id], o = this.at(e, s, {}), l = HW + 4.2, v = { e, s, g, d, name, x: o.x + o.tz * g * l, y: o.y, z: o.z - o.tx * g * l }; (e.lay ||= []).push(v); return v; });
     this.edges.forEach((e) => { this.nodes[e.a].edges.push({ e, dir: 1 }); this.nodes[e.b].edges.push({ e, dir: -1 }); });
     this.grid = new Map();
     this.edges.forEach((e) => { for (let i = 0; i < e.n - 1; i++) { const k = this._key(e.x[i], e.z[i]); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(e, i); } });
@@ -53,6 +60,9 @@ export class Roads {
     }
     return null;
   }
+  // Fondo del apartadero de un mirador a u metros de su centro, y el que hay junto a un punto de nearest()
+  lay(v, u) { return 8.4 * (1 - sstep(10, 20, Math.abs(u))); }
+  bay(r, m = 0) { if (r.e.lay) for (const v of r.e.lay) { const u = r.s - v.s; if (Math.abs(u) < 20 + m && r.lat * v.g > 0) return this.lay(v, u); } return 0; }
   tunnel(e, s, m = 0) { for (const t of e.tun) if (s >= t.a - m && s <= t.b + m) return t; return null; }
   _key(x, z) { return (Math.floor(x / CELL) + 500) * 1000 + Math.floor(z / CELL) + 500; }
 
@@ -144,13 +154,14 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
     for (let i = 0; i < e.n; i++) {
       const d = Math.min(e.s[i], e.len - e.s[i]); if (d < 24 || roads.tunnel(e, e.s[i], 1)) continue;
       for (const sd of [0, 1]) {
+        if (e.lay?.some((v) => (v.g < 0) == sd && Math.abs(e.s[i] - v.s) < 20)) continue;
         const g = sd ? -1 : 1, X = (l) => e.x[i] + e.tz[i] * g * l, Z = (l) => e.z[i] - e.tx[i] * g * l;
         const h = Math.min(terrain.h(X(9), Z(9)), terrain.h(X(14), Z(14)) + 1.2);
         if (e.y[i] - h > 1.9 || (Math.abs(e.k[i]) > .03 && Math.sign(e.k[i]) !== g && e.y[i] - h > .7)) e.rail[sd][i] = 1;
       }
     }
     for (const r of e.rail) {                                                 // junta huecos y quita trozos sueltos
-      for (let i = 0; i < e.n; i++) if (r[i]) { let j = i + 1; while (j < e.n && !r[j] && j - i < 16) j++; if (j < e.n && r[j]) for (let q = i; q < j; q++) r[q] = 1; }
+      for (let i = 0; i < e.n; i++) if (r[i]) { let j = i + 1; while (j < e.n && !r[j] && j - i < 16) j++; if (j < e.n && r[j] && !e.lay?.some((v) => (v.g < 0) == (r === e.rail[1]) && Math.abs(e.s[i] - v.s) < 26)) for (let q = i; q < j; q++) r[q] = 1; }
       for (let i = 0; i < e.n;) { if (!r[i]) { i++; continue; } let j = i; while (j < e.n && r[j]) j++; if (j - i < 12) r.fill(0, i, j); i = j; }
       for (let i = 0; i < e.n; i++) if (r[i]) for (const sd of r === e.rail[0] ? [1] : [-1]) { const q = roads.nearest(e.x[i] + e.tz[i] * sd * (HW + .9), e.z[i] - e.tx[i] * sd * (HW + .9), 18, tmp); if (q && q.dist < HW + .6) r[i] = 0; }
     }
@@ -187,6 +198,15 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         const rmesh = new THREE.Mesh(r, steel); rmesh.castShadow = rmesh.receiveShadow = true; group.add(rmesh); const pm = new THREE.Mesh(posts.build(), steel); pm.castShadow = true; group.add(pm); rmesh.userData.far = pm.userData.far = 420;
       }
     }
+  }
+  // Apartaderos: prolongan el asfalto hacia el valle, con el mismo borde roto de grava
+  for (const v of roads.views) {
+    const pos = [], ar = [], idx = [], K = 9, W = K + 2, U = 20; for (let i = 0; i <= U * 2; i++) {
+      const u = i - U, o = roads.at(v.e, v.s + u, {}), w = roads.lay(v, u), y = o.y - o.bank * v.g * HW;
+      for (let k = 0; k < W; k++) { const l = k < K ? HW - .4 + (w + .5) * k / (K - 1) : HW + w + (k === K ? SH : SH + 1.6), x = o.x + o.tz * v.g * l, z = o.z - o.tx * v.g * l; pos.push(x, k < K ? y + .006 : k === K ? Math.min(y - .1, terrain.h(x, z) - .04) : y - 1.8, z); ar.push(k < K ? clamp(l - w, 0, HW + .1) : l - w, v.s + u, 0, 0); if (i < U * 2 && k < W - 1) { const a = i * W + k, b = a + W; v.g > 0 ? idx.push(a, b, a + 1, a + 1, b, b + 1) : idx.push(a, a + 1, b, a + 1, b + 1, b); } }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
   }
   // Asfalto de cada cruce: misma altura que pisan las ruedas y esquinas redondeadas hasta el borde de cada rama
   for (const n of roads.nodes) {
@@ -226,15 +246,15 @@ function signAtlas() {
 }
 export function buildRoadside(scene, roads, terrain) {
   const spots = [], hitos = [], r = rng(5);
-  const put = (e, i, dir, type, size = .8, h = 1.9, off = 1.75) => { if (roads.tunnel(e, e.s[i], 3)) return; const g = -dir; spots.push({ x: e.x[i] + e.tz[i] * g * (HW + off), z: e.z[i] - e.tx[i] * g * (HW + off), a: Math.atan2(-e.tx[i] * dir, -e.tz[i] * dir), type, size, h }); };
+  const put = (e, i, dir, type, size = .8, h = 1.9, off = 1.75) => { if (roads.tunnel(e, e.s[i], 3)) return; const g = -dir; if (roads.bay({ e, s: e.s[i], lat: g }, 3)) return; spots.push({ x: e.x[i] + e.tz[i] * g * (HW + off), z: e.z[i] - e.tx[i] * g * (HW + off), a: Math.atan2(-e.tx[i] * dir, -e.tz[i] * dir), type, size, h }); };
   for (const e of roads.edges) {
-    for (let i = 10; i < e.n - 10; i += 20) if (!roads.tunnel(e, e.s[i], 2)) for (const g of [1, -1]) { const x = e.x[i] + e.tz[i] * g * (HW + .75), z = e.z[i] - e.tx[i] * g * (HW + .75); hitos.push([x, terrain.h(x, z), z, Math.atan2(e.tx[i], e.tz[i])]); }
+    for (let i = 10; i < e.n - 10; i += 20) if (!roads.tunnel(e, e.s[i], 2)) for (const g of [1, -1]) { if (roads.bay({ e, s: e.s[i], lat: g }) > .4) continue; const x = e.x[i] + e.tz[i] * g * (HW + .75), z = e.z[i] - e.tx[i] * g * (HW + .75); hitos.push([x, terrain.h(x, z), z, Math.atan2(e.tx[i], e.tz[i])]); }
     let last = -99;
     for (let i = 60; i < e.n - 40; i++) {
       const R = 1 / Math.max(1e-6, Math.abs(e.k[i])); if (R > 45 || i - last < 45 || Math.abs(e.k[i]) < Math.abs(e.k[i + 1])) continue; last = i;
       const left = e.k[i] > 0;
       put(e, i - 34, 1, left ? SIGN.curveL : SIGN.curveR); if (i + 34 < e.n - 10) put(e, i + 34, -1, left ? SIGN.curveR : SIGN.curveL);
-      if (R < 34) for (let o = -8; o <= 8; o += 4) { const g = left ? -1 : 1, q = i + o; if (roads.tunnel(e, e.s[q], 3)) continue; const x = e.x[q] + e.tz[q] * g * (HW + 1.7), z = e.z[q] - e.tx[q] * g * (HW + 1.7); for (const f of [1, -1]) spots.push({ x, z, a: Math.atan2(-e.tx[q] * f, -e.tz[q] * f) + (left ? .35 : -.35) * f, type: (f > 0) === left ? SIGN.chevL : SIGN.chevR, size: .75, h: .95 }); }
+      if (R < 34) for (let o = -8; o <= 8; o += 4) { const g = left ? -1 : 1, q = i + o; if (roads.tunnel(e, e.s[q], 3) || roads.bay({ e, s: e.s[q], lat: g }, 3)) continue; const x = e.x[q] + e.tz[q] * g * (HW + 1.7), z = e.z[q] - e.tx[q] * g * (HW + 1.7); for (const f of [1, -1]) spots.push({ x, z, a: Math.atan2(-e.tx[q] * f, -e.tz[q] * f) + (left ? .35 : -.35) * f, type: (f > 0) === left ? SIGN.chevL : SIGN.chevR, size: .75, h: .95 }); }
     }
     for (let i = 130; i < e.n - 60; i += 420) { put(e, i, 1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); put(e, e.n - i, -1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); }
     for (const d of [1, -1]) { const i = d > 0 ? 30 : e.n - 31; if (e.id > 1) put(e, i, d, r() < .5 ? SIGN.bends : SIGN.snow); else put(e, i, d, SIGN.deer); }
