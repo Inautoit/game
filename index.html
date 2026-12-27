@@ -17,7 +17,7 @@
   <div class="place"><b id="road"></b><span id="alt"></span><span id="vcount"></span></div>
   <canvas id="mini" title="Abrir el mapa"></canvas>
   <div class="speed"><canvas id="tach"></canvas><div><b id="kmh">0</b><span>km/h</span><i id="gear">N</i></div></div>
-  <div class="tools"><button id="bcam">Cámara</button><button id="breset">A la carretera</button><button id="bpause">Pausa</button></div>
+  <div class="tools"><button id="btilt" hidden>Controles</button><button id="bcam">Cámara</button><button id="breset">A la carretera</button><button id="bpause">Pausa</button></div>
 </section>
 <div id="toast" role="status"><b></b><span></span></div>
 
@@ -44,6 +44,7 @@
     <h2>Hora</h2><div class="seg times"></div>
     <label>Tráfico <output id="denval"></output><input id="density" type="range" min="0" max="100" step="10"></label>
     <label>Calidad gráfica<select class="quality" id="quality"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
+    <label id="senslab" hidden>Sensibilidad al inclinar<input id="sens" type="range" min="0" max="100" step="10"></label>
     <label class="chk"><input id="tuned" type="checkbox"> Escape reprogramado (petardazo en cada cambio)</label>
     <label class="chk"><input id="assist" type="checkbox"> Ayudas a la conducción (ABS, tracción y estabilidad)</label>
     <label class="chk"><input id="sound" type="checkbox" checked> Sonido</label>

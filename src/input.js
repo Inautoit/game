@@ -19,10 +19,24 @@ export class Input {
     canvas.addEventListener('pointerdown', (e) => { if (id !== null) return; id = e.pointerId; lx = e.clientX; ly = e.clientY; canvas.setPointerCapture(id); });
     canvas.addEventListener('pointermove', (e) => { if (e.pointerId !== id) return; this.look.x -= (e.clientX - lx) * .006; this.look.y = clamp(this.look.y + (e.clientY - ly) * .004, -.35, .8); lx = e.clientX; ly = e.clientY; this.look.idle = 0; });
     const end = (e) => { if (e.pointerId === id) id = null; }; canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); this.dragging = () => id !== null;
-    const pad = document.getElementById('steer'), knob = document.getElementById('knob'); let sid = null; const mv = (e) => { const r = pad.getBoundingClientRect(), v = clamp((e.clientX - r.left - r.width / 2) / (r.width * .38), -1, 1); this.t.steer = -Math.sign(v) * Math.abs(v) ** 1.4; knob.style.transform = `translateX(${v * r.width * .34}px)`; };
-    pad.addEventListener('pointerdown', (e) => { sid = e.pointerId; pad.setPointerCapture(sid); mv(e); }); pad.addEventListener('pointermove', (e) => { if (e.pointerId === sid) mv(e); }); const up = (e) => { if (e.pointerId === sid) { sid = null; this.t.steer = 0; knob.style.transform = ''; } }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
+    const pad = document.getElementById('steer'), knob = document.getElementById('knob'); this.pad0 = pad; this.knob = knob; this.sens = .5; let sid = null; const mv = (e) => { const r = pad.getBoundingClientRect(), v = clamp((e.clientX - r.left - r.width / 2) / (r.width * .38), -1, 1); this.t.steer = -Math.sign(v) * Math.abs(v) ** 1.4; knob.style.transform = `translateX(${v * r.width * .34}px)`; };
+    pad.addEventListener('pointerdown', (e) => { if (this.tilting) return; sid = e.pointerId; pad.setPointerCapture(sid); mv(e); }); pad.addEventListener('pointermove', (e) => { if (e.pointerId === sid) mv(e); }); const up = (e) => { if (e.pointerId === sid) { sid = null; this.t.steer = 0; knob.style.transform = ''; } }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
     for (const [n, k, on, off] of [['gas', 'thr', 1, 0], ['brake', 'brk', 1, 0], ['hbrake', 'hand', true, false]]) { const b = document.getElementById(n), s = (v) => (e) => { e.preventDefault(); this.t[k] = v; b.classList.toggle('on', !!v); }; b.addEventListener('pointerdown', s(on)); for (const q of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(q, s(off)); }
     addEventListener('contextmenu', (e) => { if (this.live) e.preventDefault(); });
+  }
+  // Girar inclinando el aparato. up: hacia arriba visto desde el aparato; se mide cuánto baja un lado de la pantalla, da igual si va de pie o casi tumbado.
+  get canTilt() { return this.touch && 'DeviceOrientationEvent' in window; }
+  _tilt = (e) => {
+    if (e.beta === null || e.gamma === null) return; const R = Math.PI / 180, b = e.beta * R, g = e.gamma * R, a = (window.orientation ?? screen.orientation?.angle ?? 0) * R, x = -Math.cos(b) * Math.sin(g), y = Math.sin(b), flip = x * Math.sin(a) + y * Math.cos(a) < -.35 ? -1 : 1, side = flip * Math.asin(clamp(y * Math.sin(a) - x * Math.cos(a), -1, 1)) / R;      // grados, positivo a la derecha
+    if (this.zero === null || this.za !== a) { this.zero = this.zero === null ? clamp(side, -12, 12) : 0; this.za = a; this.lean = side; } this.lean += (side - this.lean) * .45; this.gotTilt?.();
+    const d = this.lean - this.zero, m = Math.max(0, Math.abs(d) - 1.2) / (30 - 18 * this.sens), v = Math.sign(d) * Math.min(1, m); this.lv = -Math.sign(v) * Math.abs(v) ** 1.25; this.knob.style.transform = `translateX(${v * this.pad0.clientWidth * .34}px)`;
+  };
+  // Hay que llamarlo desde un toque: iPad y iPhone piden permiso. Devuelve 'ok', 'no' (sin permiso) o 'nada' (no llegan datos)
+  async tilt(on) {
+    removeEventListener('deviceorientation', this._tilt); this.tilting = false; this.lv = 0; this.zero = null; this.t.steer = 0; this.knob.style.transform = ''; document.body.classList.remove('tilt'); const n = this.tn = (this.tn || 0) + 1; if (!on) return 'ok';
+    try { if (DeviceOrientationEvent.requestPermission && await DeviceOrientationEvent.requestPermission() !== 'granted') return 'no'; } catch { return 'no'; }
+    if (n !== this.tn) return 'ok'; const got = new Promise((r) => { this.gotTilt = () => r(true); setTimeout(() => r(false), 1500); }); addEventListener('deviceorientation', this._tilt); if (!await got) { if (n === this.tn) removeEventListener('deviceorientation', this._tilt); return 'nada'; }
+    if (n === this.tn) { this.tilting = true; document.body.classList.add('tilt'); } return 'ok';
   }
   on(n, f) { this.handlers[n] = f; } fire(n) { this.handlers[n]?.(); }
   pad() { return [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected); }
@@ -45,7 +59,7 @@ export class Input {
   }
   read(dt) {
     const k = this.k, t = this.t, o = this.out ||= {}; let st = (k.left ? 1 : 0) - (k.right ? 1 : 0), thr = k.up ? 1 : 0, brk = k.down ? 1 : 0, hand = !!k.hand, analog = false;
-    if (t.steer) { st = t.steer; analog = true; } thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hand = hand || t.hand;
+    if (this.tilting) { if (this.lv) { st = this.lv; analog = true; } } else if (t.steer) { st = t.steer; analog = true; } thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hand = hand || t.hand;
     const g = this.pad(); if (g) { this.gpPrev[0] = (g.buttons[0]?.value || 0) > .5; const x = g.axes[0] || 0; if (Math.abs(x) > .1) { st = -Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; analog = true; } const b = (i) => g.buttons[i]?.value || 0; thr = Math.max(thr, b(7)); brk = Math.max(brk, b(6)); hand = hand || b(0) > .5; const map = { 3: 'camera', 1: 'horn', 9: 'pause', 8: 'map', 2: 'reset', 12: 'lights' }; for (const i in map) { const d = b(i) > .5; if (d && !this.gpPrev[i]) this.fire(map[i]); this.gpPrev[i] = d; } const rx = g.axes[2] || 0, ry = g.axes[3] || 0; if (Math.hypot(rx, ry) > .2) { this.look.x = -rx * 2.4; this.look.y = ry * .5; this.look.idle = 0; } }
     this.look.idle += dt; if (this.look.idle > 1.6 && !this.dragging()) { const q = Math.exp(-dt * 3.5); this.look.x *= q; this.look.y *= q; }
     o.steer = st; o.thr = thr; o.brk = brk; o.hand = hand; o.analog = analog; return o;
