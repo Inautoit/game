@@ -26,29 +26,21 @@ export class Reflections extends Pass {
   render(r, w, read) { const u = this.m.uniforms; u.t.value = read.texture; u.d.value = read.depthTexture; u.P.value.copy(this.cam.projectionMatrix); u.I.value.copy(this.cam.projectionMatrixInverse); r.setRenderTarget(this.renderToScreen ? null : w); this.q.render(r); }
 }
 
-// Agua en movimiento: cada partícula vuela sola en la tarjeta gráfica. Tipos: 0 gota, 1 neblina, 2 lámina que se desgarra
+// Agua en movimiento: cada gota vuela sola en la tarjeta gráfica
 export class Water {
   constructor(scene, n) {
     this.n = n; this.i = 0; const g = new THREE.InstancedBufferGeometry(), A = (k) => { const b = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); b.setUsage(THREE.DynamicDrawUsage); g.setAttribute(k, b); return b; };
     g.setAttribute('position', new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3)); g.setIndex([0, 1, 2, 0, 2, 3]); this.b = ['a0', 'a1', 'a2'].map(A); [this.a0, this.a1, this.a2] = this.b.map((b) => b.array); for (let i = 0; i < n; i++) this.a0[i * 4 + 3] = -99; g.instanceCount = n;
     this.u = { uTime: G.uTime, uAmb: G.uAmb, cv: { value: new THREE.Vector3() }, h: { value: 800 } };
     this.o = new THREE.Mesh(g, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: this.u,
-      vertexShader: `attribute vec4 a0, a1, a2; uniform float uTime, h; uniform vec3 cv; varying vec2 q; varying vec4 v;
-        void main() { float t = uTime - a0.w, f = t / a1.w; q = position.xy; v = vec4(f, a2.y, a2.z, a2.w); if (t < 0. || f > 1.) { gl_Position = vec4(0., 0., 9., 1.); return; }
-          bool mist = a2.y > .5 && a2.y < 1.5, sheet = a2.y > 1.5; float kd = mist ? 2.4 : sheet ? 1.1 : .55, gr = mist ? .5 : 9.8, e = exp(-kd * t); vec3 p = a0.xyz + a1.xyz * (1. - e) / kd - vec3(0., .5 * gr * t * t, 0.), vel = a1.xyz * e - vec3(0., gr * t, 0.);
-          if (!mist && p.y < a0.y - .06) { gl_Position = vec4(0., 0., 9., 1.); return; } vec3 c = p - cameraPosition; float D = length(c); c /= D;
-          if (mist) { float s = a2.x * (1. + t * 3.2), r = a2.z * 6.28; vec3 X = normalize(cross(c, vec3(0., 1., 0.))), Y = cross(X, c); vec2 o = mat2(cos(r), sin(r), -sin(r), cos(r)) * position.xy * s; p += X * o.x + Y * o.y; p.y = max(p.y, a0.y - .1); v.w *= smoothstep(.6, 2.2, D); }
-          else { vec3 rv = sheet ? vel : vel - cv; float L = length(rv) + .01; vec3 d = rv / L, X = normalize(cross(d, c)); float s = a2.x * (sheet ? 1. + t * 4. : 1.), w = sheet ? s : max(s, D * .7 / h), l = sheet ? s * 2.3 : s + min(L * .0075, .16); if (!sheet) v.w *= pow(s / w, .8); p += X * position.x * w + d * position.y * l; }
-          vec4 m = viewMatrix * vec4(p, 1.); gl_Position = projectionMatrix * m; if (mist && m.z < -1.5) { vec4 n = projectionMatrix * vec4(m.xy, m.z + min(.5, -m.z - 1.), 1.); gl_Position.z = n.z / n.w * gl_Position.w; } }`,
-      fragmentShader: `varying vec2 q; varying vec4 v; uniform vec3 uAmb;
-        float h2(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float ns(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1., 0.)), f.x), mix(h2(i + vec2(0., 1.)), h2(i + vec2(1., 1.)), f.x), f.y); }
-        void main() { float a, l = 1.; float r = dot(q, q); if (r > 1.) discard;
-          if (v.y < .5) { a = exp(-q.x * q.x * 3.) * (1. - q.y * q.y); l = .75 + .7 * exp(-dot(q - vec2(-.2, .3), q - vec2(-.2, .3)) * 5.); }
-          else if (v.y < 1.5) { vec2 s = q * 1.7 + v.z * 41.; float n = ns(s) * .55 + ns(s * 2.3) * .3 + ns(s * 5.1) * .15; a = (1. - r) * smoothstep(.22 + v.x * .30, .75 + v.x * .2, n * (1.35 - .5 * r)) * smoothstep(0., .08, v.x) * (1. - v.x); a *= 1.6; }
-          else { vec2 s = vec2(q.x * 7.5 + sin(q.y * 3. + v.z * 40.) * .5, q.y * 1.7 - v.x * .8) + v.z * 57.; float n = ns(s) * .45 + ns(s * vec2(2.3, 2.9)) * .33 + ns(s * vec2(4.6, 7.)) * .22, th = .30 + v.x * .34; a = smoothstep(th, th + .30, n) * smoothstep(1., .25, r) * (1. - v.x) * 1.15; l = .85 + .35 * n; }      // hilos de agua que se van abriendo
-          a *= v.w; if (a < .008) discard; gl_FragColor = vec4((uAmb * 1.75 + .012) * l, min(a, .85)); }` })); this.o.frustumCulled = false; this.o.renderOrder = 6; this.o.visible = false; scene.add(this.o); this.dirty = false; this.last = -99; this.rk = 0;
+      vertexShader: `attribute vec4 a0, a1, a2; uniform float uTime, h; uniform vec3 cv; varying vec2 q; varying float v;
+        void main() { float t = uTime - a0.w; q = position.xy; v = a2.y; const float kd = .55; float e = exp(-kd * t); vec3 p = a0.xyz + a1.xyz * (1. - e) / kd - vec3(0., 4.9 * t * t, 0.), vel = a1.xyz * e - vec3(0., 9.8 * t, 0.);
+          if (t < 0. || t > a1.w || p.y < a0.y - .06) { gl_Position = vec4(0., 0., 9., 1.); return; } vec3 c = p - cameraPosition; float D = length(c); c /= D;
+          vec3 rv = vel - cv; float L = length(rv) + .01; vec3 d = rv / L, X = normalize(cross(d, c)); float s = a2.x, w = max(s, D * .7 / h); v *= pow(s / w, .8); p += X * position.x * w + d * position.y * (s + min(L * .0075, .16)); gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.); }`,
+      fragmentShader: `varying vec2 q; varying float v; uniform vec3 uAmb;
+        void main() { if (dot(q, q) > 1.) discard; vec2 b = q - vec2(-.2, .3); float a = exp(-q.x * q.x * 3.) * (1. - q.y * q.y) * v; if (a < .008) discard; gl_FragColor = vec4((uAmb * 1.75 + .012) * (.75 + .7 * exp(-dot(b, b) * 5.)), min(a, .85)); }` })); this.o.frustumCulled = false; this.o.renderOrder = 6; this.o.visible = false; scene.add(this.o); this.dirty = false; this.last = -99; this.rk = 0;
   }
-  add(x, y, z, vx, vy, vz, life, size, type, alpha) { const o = this.i * 4; this.i = (this.i + 1) % this.n; this.a0.set([x, y, z, G.uTime.value - Math.random() * .016], o); this.a1.set([vx, vy, vz, life], o); this.a2.set([size, type, Math.random(), alpha], o); this.dirty = true; }
+  add(x, y, z, vx, vy, vz, life, size, alpha) { const o = this.i * 4; this.i = (this.i + 1) % this.n; this.a0.set([x, y, z, G.uTime.value - Math.random() * .016], o); this.a1.set([vx, vy, vz, life], o); this.a2.set([size, alpha, 0, 0], o); this.dirty = true; }
   ring(x, z, k) { G.uRing.value[this.rk = (this.rk + 1) % 6].set(x, z, G.uTime.value, k); }       // ola que se abre en el charco
   update(cv, h) { const T = G.uTime.value; if (this.dirty) { for (const b of this.b) b.needsUpdate = true; this.dirty = false; this.last = T; } this.o.visible = T - this.last < 3; this.u.cv.value.copy(cv); this.u.h.value = h; }
 }

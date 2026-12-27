@@ -184,23 +184,21 @@ async function boot() {
     if (!water) return; wetT = clamp(wetT + (S.damp ? dt : -dt) / 1.2, 0, 1); G.uWet.value = wetT; car.wet = wetT * G.uOpen.value; car.puddle = puddle; mirror.enabled = wetT > .02;
     if (camInit || !dt) camV.copy(car.v); else camV.lerp(v1.copy(camera.position).sub(camP).divideScalar(dt), Math.min(1, dt * 8)); if (camV.length() > 110) camV.copy(car.v); camP.copy(camera.position);
   }
-  // Agua que levantan las ruedas: neblina detrás y, al pisar un charco, lámina que se rompe en gotas
+  // Agua que levantan las ruedas: gotitas detrás y, al pisar un charco, gotas grandes hacia los lados
   const R = Math.random;
   function spray(dt) {
     const w = car.wet || 0, sp = car.v.length(); if (!water) return; if (w > .05) {
       _dir.set(0, 0, 1).applyQuaternion(car.q); const vx = car.v.x, vz = car.v.z, back = car.speed < 0 ? -1 : 1;
       car.wheels.forEach((q, i) => {
-        if (!q.on || q.kind) return; const side = i % 2 ? -1 : 1, lx = _dir.z * side, lz = -_dir.x * side, fx = _dir.x * back, fz = _dir.z * back; q.mist = (q.mist || 0) + (sp > 6 ? dt * (sp - 4) * 1.5 * w * (i > 1 ? 1 : .35) : 0);
-        while (q.mist > 1) { q.mist--; water.add(q.hx - fx * .35, q.h + .1 + R() * .15, q.hz - fz * .35, vx * (.35 + R() * .25) + (R() - .5) * 1.4 + lx * .4, .8 + R() * sp * .05, vz * (.35 + R() * .25) + (R() - .5) * 1.4 + lz * .4, .8 + R() * .5, .28 + sp * .009, 1, Math.min(.16, .03 + sp * .0035) * w); for (let k = 0; k < 2; k++) water.add(q.hx - fx * .3, q.h + .08, q.hz - fz * .3, vx * (.4 + R() * .3) + (R() - .5) * 2, 1 + R() * sp * .09, vz * (.4 + R() * .3) + (R() - .5) * 2, .5, .005 + R() * .006, 0, .5); }
+        if (!q.on || q.kind) return; const side = i % 2 ? -1 : 1, lx = _dir.z * side, lz = -_dir.x * side, fx = _dir.x * back, fz = _dir.z * back; q.drip = (q.drip || 0) + (sp > 6 ? dt * (sp - 4) * 1.5 * w * (i > 1 ? 1 : .35) : 0);
+        while (q.drip > 1) { q.drip--; for (let k = 0; k < 2; k++) water.add(q.hx - fx * .3, q.h + .08, q.hz - fz * .3, vx * (.4 + R() * .3) + (R() - .5) * 2, 1 + R() * sp * .09, vz * (.4 + R() * .3) + (R() - .5) * 2, .5, .005 + R() * .006, .5); }
         const pd = q.pud || 0; if (pd > .25 && sp > 2) {
           q.jet = (q.jet || 0) + dt * Math.min(1, sp / 16) * pd; const f = Math.min(sp, 34); 
-          for (let c = Math.min(60, q.jet * 1700); c > 0; c--) { const e = R(), s = f * (.10 + .24 * R()), g = R() < .82 ? 1 : -.6, up = f * (.05 + .16 * e * e) + .5; water.add(q.hx + lx * .12 * g + (R() - .5) * .1, q.h + .03, q.hz + lz * .12 * g + (R() - .5) * .1, vx * (.25 + .3 * R()) + lx * s * g, up, vz * (.25 + .3 * R()) + lz * s * g, .35 + up * .16, .0025 + .011 * R() ** 4, 0, .8); }
-          for (let c = Math.min(4, q.jet * 85); c > 0; c--) { const s = f * (.14 + .14 * R()), up = f * (.06 + .09 * R()) + .4; water.add(q.hx + lx * .18, q.h + .06, q.hz + lz * .18, vx * .4 + lx * s, up, vz * .4 + lz * s, .24 + up * .09, .08 + f * .0045, 2, .5); }
-          if (R() < q.jet * 26) water.add(q.hx + lx * .3, q.h + .15, q.hz + lz * .3, vx * .3 + lx * f * .12, .6 + f * .05, vz * .3 + lz * f * .12, .9, .3 + f * .009, 1, .13);
+          for (let c = Math.min(60, q.jet * 1700); c > 0; c--) { const e = R(), s = f * (.10 + .24 * R()), g = R() < .82 ? 1 : -.6, up = f * (.05 + .16 * e * e) + .5; water.add(q.hx + lx * .12 * g + (R() - .5) * .1, q.h + .03, q.hz + lz * .12 * g + (R() - .5) * .1, vx * (.25 + .3 * R()) + lx * s * g, up, vz * (.25 + .3 * R()) + lz * s * g, .35 + up * .16, .003 + .02 * R() ** 3, .8); }
           q.jet = 0; if (!q.was) { audio.splash(clamp(sp / 26, .15, 1) * pd); q.was = .25; water.ring(q.hx, q.hz, Math.min(1, sp / 12)); }
         } q.was = Math.max(0, (q.was || 0) - (pd > .25 ? 0 : dt));
       });
-      for (const v of traffic.list) if (v.on && v.v > 6 && (v.x - car.pos.x) ** 2 + (v.z - car.pos.z) ** 2 < 4900 && R() < dt * 22) { const r = v.wb[1], n = roads.nearest(v.x, v.z, 9, hit3), s = Math.sin(v.h), c = Math.cos(v.h), g = R() < .5 ? .7 : -.7; if (n?.tun) continue; const x = v.x + s * r + c * g, z = v.z + c * r - s * g; water.add(x, v.y + .2, z, s * v.v * .45, .9, c * v.v * .45, 1, .5, 1, .2); if (puddle(x, z) > .3) for (let k = 0; k < 12; k++) { const q = v.v * (.12 + R() * .2) * Math.sign(g); water.add(x, v.y + .04, z, s * v.v * .35 + c * q, 1 + R() * v.v * .13, c * v.v * .35 - s * q, .6, .006 + R() * .008, k < 3 ? 2 : 0, .6); if (k < 3) water.a2[(water.i || water.n) * 4 - 4] = .22; } }
+      for (const v of traffic.list) if (v.on && v.v > 6 && (v.x - car.pos.x) ** 2 + (v.z - car.pos.z) ** 2 < 4900 && R() < dt * 22) { const r = v.wb[1], n = roads.nearest(v.x, v.z, 9, hit3), s = Math.sin(v.h), c = Math.cos(v.h), g = R() < .5 ? .7 : -.7; if (n?.tun) continue; const x = v.x + s * r + c * g, z = v.z + c * r - s * g; for (let k = 0; k < 2; k++) water.add(x, v.y + .08, z, s * v.v * (.4 + R() * .3) + (R() - .5) * 2, 1 + R() * v.v * .09, c * v.v * (.4 + R() * .3) + (R() - .5) * 2, .5, .005 + R() * .006, .5); if (puddle(x, z) > .3) for (let k = 0; k < 12; k++) { const q = v.v * (.12 + R() * .2) * Math.sign(g); water.add(x, v.y + .04, z, s * v.v * .35 + c * q, 1 + R() * v.v * .13, c * v.v * .35 - s * q, .6, .005 + R() ** 2 * .018, .7); } }
     }
     water.update(camV, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)));
   }
