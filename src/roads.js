@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { WET } from './rain.js';
+import { WET } from './wet.js';
 import { TLAMP, TW } from './tunnels.js';
 import { clamp, lerp, sstep, noise, patch, GeoBuilder, vertexMat, canvasTex, rng } from './util.js';
 
@@ -122,10 +122,10 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         c = mix(c, texture(tG, vec3(vWP.xz * .3, 4.)).rgb * .8, g);
         diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1;
         pud = 0.; wetK = uWet * (1. - vT.x * smoothstep(0., 9., vT.y));
-        if (wetK > .001) { pud = smoothstep(1.12, 1.5, pudF(vWP.xz) + (big.g - .3) * .9 + (a.g - .3) * .35 + .12 * wear) * (1. - .85 * g) * smoothstep(.25, .9, wetK); diffuseColor.rgb *= mix(1., mix(.50, .30, pud), wetK); wetR = mix(wetR, mix(mix(.34, .2, wear), .03, pud) + g * .3, wetK); }`],
+        if (wetK > .001) { pud = smoothstep(1.12, 1.5, pudF(vWP.xz) + (big.g - .3) * .9 + (a.g - .3) * .35 + .12 * wear) * (1. - .85 * g) * smoothstep(.25, .9, wetK); wetK *= 1. - .42 * wear * (1. - pud) * smoothstep(.15, .5, big.g + a.g * .3); diffuseColor.rgb *= mix(1., mix(.50, .30, pud), wetK); wetR = mix(wetR, mix(mix(.34, .2, wear), .03, pud) + g * .3, wetK); }`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = wetR;'],
       ['#include <normal_fragment_maps>', `vec3 nT = texture(tN, vWP.xz * .21).xyz * 2. - 1.;
-        if (wetK > .001) { nT.xy *= 1. - wetK * mix(.55, .97, pud); float dd = length(vViewPosition); if (dd < 22.) { vec2 rr = rip(vWP.xz * 3.1, uTime * 1.25) + rip(vWP.zx * 4.7 + 9.3, uTime * 1.6); nT.xy += vec2(rr.x, -rr.y) * wetK * mix(.08, .22, pud) * (1. - smoothstep(5., 22., dd)); } }
+        if (wetK > .001) { nT.xy *= 1. - wetK * mix(.55, .97, pud); if (pud > .1 && length(vViewPosition) < 40.) { vec2 rr = waves(vWP.xz, uTime); nT.xy += vec2(rr.x, -rr.y) * .22 * pud; } }
         normal = normalize(normal + (viewMatrix * vec4(nT.x, 0., -nT.y, 0.)).xyz * .55);`],
       ['#include <lights_fragment_maps>', `#include <lights_fragment_maps>
         if (wetK > .001 && uProbeK > .5) { float ml = log2(float(textureSize(uProbe, 0).x)); vec3 rv = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); rv.y = abs(rv.y) + .02; radiance = mix(radiance, textureLod(uProbe, rv, min(ml, sqrt(material.roughness) * ml * .8)).rgb, wetK); }`],

@@ -4,7 +4,7 @@ import { patch, vertexMat, PROBE, PROBE_PARS } from './util.js';
 
 // Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py o tools/build-golf.py.
 // Ofrece las mismas funciones que VehicleModel, para una sola unidad.
-// Gotas de lluvia sobre la chapa y los cristales
+// Gotas que quedan sobre la chapa y los cristales
 const BEADS = `
 varying vec3 vBP; uniform float uWet;
 float bd(vec2 p) { vec2 i = floor(p), f = fract(p) - .5; vec3 h = fract(sin(vec3(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)), dot(i, vec2(419.2, 371.9)))) * 43758.5); f -= (h.xy - .5) * .45; float r = .12 + .26 * h.z * h.z; return h.x > .3 ? sqrt(max(0., 1. - dot(f, f) / (r * r))) * r : 0.; }`;

@@ -102,7 +102,7 @@ export class Terrain {
           c = mix(c, vec3(.030, .046, .017), wF * smoothstep(500., 1700., dist) * .85);                // a lo lejos, el bosque se lee como masa
           c = mix(c, gravel * .85, wG); c = mix(c, rock, wR); c = mix(c, snow, wS);
           c *= mix(1., .45, smoothstep(uLake + .4, uLake - 1., vWP.y));
-          c *= 1. - .34 * uWet; diffuseColor.rgb = c; gR = mix(mix(.96, .7, wS), .5, uWet * (.35 + .5 * wR));
+          c *= 1. - .2 * uWet; diffuseColor.rgb = c; gR = mix(mix(.96, .7, wS), .5, uWet * (.35 + .5 * wR));
           vec3 dn = texture(tDN, vec3(P * .24, 0.)).xyz * (1. - max(wG, wR)) + texture(tDN, vec3(P * .3, 2.)).xyz * wG * (1. - wR);
           vec2 dt = (dn.xy * 2. - (1. - wR)) * (1. - wS * .8) * near * .7;
           vec3 rn = (texture(tDN, vec3(vWP.zy * .085, 1.)).xyz * 2. - 1.) * bw.x, rm = (texture(tDN, vec3(vWP.xy * .085, 1.)).xyz * 2. - 1.) * bw.z, rt = (texture(tDN, vec3(P * .085, 1.)).xyz * 2. - 1.) * bw.y;

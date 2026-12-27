@@ -18,7 +18,7 @@ export const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 9, y * 2.1 + 4)
 // ---------- uniformes compartidos por todos los materiales ----------
 export const G = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uFogSun: { value: new THREE.Color(1, .9, .7) },
-  uNight: { value: 0 }, uOpen: { value: 1 }, uLamp: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() }, uProbe: { value: null }, uProbeK: { value: 0 },
+  uNight: { value: 0 }, uOpen: { value: 1 }, uLamp: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uRing: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, -99, 0)) }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() }, uProbe: { value: null }, uProbeK: { value: 0 },
 };
 
 // Niebla atmosférica: densidad que baja con la altura y se tiñe hacia el sol.
