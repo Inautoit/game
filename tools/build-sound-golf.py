@@ -37,4 +37,8 @@ for t in (41.27, 87.98, 107.57, 150.89, 155.2, 190.02):
 for t in (41.27, 87.98, 107.57, 150.89, 155.2, 190.02):
     x = load(G, t - .25, t + .35, 60); h = np.abs(sosfiltfilt(butter(4, 1500, 'hp', fs=SR, output='sos'), x)); a = int(np.argmax(h > .6 * h.max())); p = int(.0098 * SR)
     for j, d in ((0, .0095), (2, .0195), (5, .029)): y = cut(x, a + j * p - 60, d); put('pop' if d < .025 else 'bang', y, peak=.95)
+# cuerpo: los estallidos sueltos del banco del M4 (escapes con petardeo de verdad); los del Golf, muy secos, ponen el chasquido
+j = json.load(open(f'{dst}/m4.json')); w = np.frombuffer(open(f'{dst}/m4.wav', 'rb').read()[44:], '<i2') / 32768; info['snap'] = info['pop']; info['pop'] = []; info['bang'] = []
+for k in ('pop', 'bang'):
+    for a, n in j[k]: info[k].append([sum(map(len, bank)), n]); bank.append(w[a:a + n])
 save('golf')

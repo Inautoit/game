@@ -70,7 +70,7 @@ async function boot() {
   let want = '';
   const setCar = async (id) => {
     const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } C.glb = ''; C.model = 'sedan'; return setCar(id); } models[id].show(false); if (want !== id) return; }
-    S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); audio.use(C.snd); S.pipes = C.pipes;
+    S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); audio.use(C.snd, C.pops); S.pipes = C.pipes;
     $('colors').innerHTML = C.colors.map(([c, n]) => `<button data-color="${c}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join(''); document.querySelectorAll('[data-color]').forEach((b) => { b.onclick = () => setColor(b.dataset.color); }); $('carsub').textContent = C.sub;
     document.querySelectorAll('[data-car]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.car === id)); setColor(store.get('color.' + id, C.color));
   };

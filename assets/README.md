@@ -73,6 +73,6 @@ Cada coche tiene su banco, hecho con grabaciones reales de [Freesound](https://f
 
 ### Volkswagen Golf R: `golf.wav`, `tools/build-sound-golf.py`
 
-Todo, incluidas las ráfagas del cambio DSG, sale de [VW Golf R (Zoom H1, OST Lav)](https://freesound.org/people/EverydaySounds/sounds/268622/) de EverydaySounds, CC0: una vuelta a Kyalami con el micro junto al escape.
+Todo, incluidas las ráfagas del cambio DSG, sale de [VW Golf R (Zoom H1, OST Lav)](https://freesound.org/people/EverydaySounds/sounds/268622/) de EverydaySounds, CC0: una vuelta a Kyalami con el micro junto al escape. El cuerpo de los petardazos al soltar gas viene de las mismas grabaciones de Jonas_Jocys y klankbeeld que usa el M4.
 
 Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin relación con este proyecto.
