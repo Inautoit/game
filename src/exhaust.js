@@ -1,7 +1,7 @@
 // Petardazos: cuándo y cómo de fuertes. El sonido y las llamas los ponen audio.js y main.js.
 // Un escape deportivo chasquea al soltar gas alto de vueltas (gasolina sin quemar en un colector caliente),
 // da un golpe seco en cada subida de marcha a fondo y tabletea contra el corte de inyección.
-// Con reprogramación (tuned), cada subida con gas corta el encendido y suelta una ráfaga cerrada rematada con un estallido: brap.
+// Con reprogramación (tuned), cada subida con gas corta el encendido y suelta una ráfaga cerrada: brap.
 // Con cambio de convertidor (car.s.glide) no hay golpe al subir de marcha: así suena en la grabación del Challenger.
 // Con doble embrague de serie (car.s.down) tampoco: el R8 y el 911 cortan y siguen, y el petardeo queda para soltar gas y reducir.
 // car.s.crackle: 0 sin petardazos (el Challenger no los tiene en su grabación); 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).

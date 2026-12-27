@@ -26,13 +26,12 @@ export class EngineSound {
     this.lp.frequency.setTargetAtTime(car.s.open || (inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05);      // open: filtro fijo, sin apagar el sonido por dentro ni al soltar gas
     for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
   }
-  // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
+  // Cambio reprogramado: el motor calla un instante, y el escape tabletea muy seguido, sin estallido final
   brap(p, t = this.c.currentTime) {
-    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? .1 : p.brap + .06, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
+    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? .1 : p.brap, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
     const q = !rec && this.loud ? .8 : 1, go = (b, r, g, at, len, to = this.pop) => { g *= q; const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(to); s.start(at); };
     if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, (.7 + 1.5 * k) * (this.loud ? 1.03 : 1), t, 0, this.brapIn); return; }      // ráfaga grabada del propio coche
     for (let i = 0; i < n; i++) go(this.bangs[i % 3], 1.25 + Math.random() * .25 - i * .04, (.9 + .9 * k) * (1 - .35 * i / n) * (.85 + Math.random() * .3), t + i * sp, sp);
-    const e = t + p.brap; go(this.bangs[Math.random() * 3 | 0], .74 + Math.random() * .08, 1.3 + 1.9 * k, e); go(this.bangs[3], .55 + Math.random() * .06, .7 + 1.4 * k, e); if (k > .7) go(this.pops[0], .9, .5 * k, e + .055 + Math.random() * .02);
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
