@@ -28,8 +28,8 @@ const $ = (i) => document.getElementById(i), store = { get: (k, d) => { try { re
 const qs = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
 const QUALITY = {
   low: { px: 1, shadow: 1024, shadowRange: 45, bloom: .5, probe: 64, probeEvery: 3, shafts: 14, air: 350, blur: false, msaa: 0, trees: 55, nearMax: 220, treeStep: 11, farTrees: 1500, grass: 0, traffic: 14, mesh: 1.6, detail: 1.15, tex: true },
-  medium: { water: 3200, ssr: 24, px: 1.25, shadow: 2048, shadowRange: 60, bloom: 1, probe: 128, probeEvery: 2, shafts: 24, air: 900, blur: true, msaa: 2, trees: 85, nearMax: 420, treeStep: 9.5, farTrees: 2300, grass: 5000, grassStep: 1.15, traffic: 22, mesh: 1.2, detail: 1.5, tex: false },
-  high: { water: 5000, ssr: 36, px: 1.75, shadow: 4096, shadowRange: 85, bloom: 1, probe: 256, probeEvery: 1, shafts: 36, air: 1500, blur: true, msaa: 4, trees: 120, nearMax: 800, treeStep: 8.5, farTrees: 3400, grass: 9000, grassStep: .85, traffic: 28, mesh: 1, detail: 1.9, tex: false },
+  medium: { water: [2000, 26], ssr: 24, px: 1.25, shadow: 2048, shadowRange: 60, bloom: 1, probe: 128, probeEvery: 2, shafts: 24, air: 900, blur: true, msaa: 2, trees: 85, nearMax: 420, treeStep: 9.5, farTrees: 2300, grass: 5000, grassStep: 1.15, traffic: 22, mesh: 1.2, detail: 1.5, tex: false },
+  high: { water: [2800, 34], ssr: 36, px: 1.75, shadow: 4096, shadowRange: 85, bloom: 1, probe: 256, probeEvery: 1, shafts: 36, air: 1500, blur: true, msaa: 4, trees: 120, nearMax: 800, treeStep: 8.5, farTrees: 3400, grass: 9000, grassStep: .85, traffic: 28, mesh: 1, detail: 1.9, tex: false },
 };
 const qName = qs.get('q') || store.get('quality', touch || /\bTV\b|SmartTV|SMART-TV|Tizen|Web0S|webOS|BRAVIA|AFT[A-Z]|CrKey|HbbTV/i.test(navigator.userAgent) ? 'low' : 'medium'), Q = QUALITY[qName] || QUALITY.medium;
 
@@ -61,7 +61,7 @@ async function boot() {
   const hud = new Hud(terrain, roads, village, views);
 
   // ---------- posprocesado ----------
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa, depthTexture: Q.ssr ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null })); comp.addPass(new RenderPass(scene, camera)); const mirror = Q.ssr ? new Reflections(Q.ssr) : null, water = Q.water ? new Water(scene, Q.water) : null; if (mirror) { mirror.cam = camera; comp.addPass(mirror); } const grade = makeGrade(.55), shafts = new Shafts(grade, Q.shafts); comp.addPass(shafts);
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa, depthTexture: Q.ssr ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null })); comp.addPass(new RenderPass(scene, camera)); const mirror = Q.ssr ? new Reflections(Q.ssr) : null, water = Q.water ? new Water(scene, ...Q.water) : null; if (mirror) { mirror.cam = camera; comp.addPass(mirror); } const grade = makeGrade(.55), shafts = new Shafts(grade, Q.shafts); comp.addPass(shafts);
   const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .55, 1.1), bs = bloom.setSize; bloom.setSize = (w, h) => bs.call(bloom, Math.max(64, w * Q.bloom | 0), Math.max(64, h * Q.bloom | 0)); bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); for (int i = 0; i < 3; i++) if (isnan(texel[i]) || isinf(texel[i])) texel[i] = 0.; texel = clamp(texel, 0., 64.);'); comp.addPass(bloom); comp.addPass(grade);
   let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio || 1, Q.px) * scale; renderer.setPixelRatio(p); renderer.setSize(w, h, false); comp.setPixelRatio(p); comp.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); grade.uniforms.asp.value = w / h; hud.fit(); }; addEventListener('resize', resize);
 
@@ -184,21 +184,26 @@ async function boot() {
     if (!water) return; wetT = clamp(wetT + (S.damp ? dt : -dt) / 1.2, 0, 1); G.uWet.value = wetT; car.wet = wetT * G.uOpen.value; car.puddle = puddle; mirror.enabled = wetT > .02;
     if (camInit || !dt) camV.copy(car.v); else camV.lerp(v1.copy(camera.position).sub(camP).divideScalar(dt), Math.min(1, dt * 8)); if (camV.length() > 110) camV.copy(car.v); camP.copy(camera.position);
   }
-  // Agua que levantan las ruedas: gotitas detrás y, al pisar un charco, gotas grandes hacia los lados
-  const R = Math.random;
+  // Agua que levantan las ruedas: gotitas que suelta la goma y, al pisar un charco, un arco a cada lado que se abre, se rompe y cae
+  const WR = Q.water ? Q.water[0] * .34 : 0, R = Math.random, wave = (t, s) => .5 + .22 * Math.sin(t * 23 + s) + .16 * Math.sin(t * 57 + s * 3.1) + .12 * Math.sin(t * 131 + s * 1.7);
+  function plume(x, z, y, vx, vz, dx, dz, sp, seed, rate, dt, amt) {      // (dx, dz): hacia fuera
+    const f = Math.min(sp, 30), up = 5.4 * (1 - Math.exp(-f / 8)), out = .8 + f * .17, n = Math.min(90, rate * dt) + R();
+    for (let i = 1; i < n; i++) { const back = R() * dt, t = G.uTime.value - back, k = wave(t, seed), e = 1 - R() ** 2.2 * .85, g = .78 + .34 * k, s = out * (1.15 - .45 * e) * g, u = up * e * g * (.8 + .4 * amt), w = .34 + .20 * e + (R() - .5) * .10;
+      water.add(x - vx * back + dx * .11, y + .03, z - vz * back + dz * .11, vx * w + dx * s, u, vz * w + dz * s, .0034 + .0018 * R(), .22 + .6 * R() ** 2, 1, .95, back); }
+  }
   function spray(dt) {
-    const w = car.wet || 0, sp = car.v.length(); if (!water) return; if (w > .05) {
+    const w = car.wet || 0, sp = car.v.length(); if (!water) return; if (w > .05 && dt) {
       _dir.set(0, 0, 1).applyQuaternion(car.q); const vx = car.v.x, vz = car.v.z, back = car.speed < 0 ? -1 : 1;
       car.wheels.forEach((q, i) => {
-        if (!q.on || q.kind) return; const side = i % 2 ? -1 : 1, lx = _dir.z * side, lz = -_dir.x * side, fx = _dir.x * back, fz = _dir.z * back; q.drip = (q.drip || 0) + (sp > 6 ? dt * (sp - 4) * 1.5 * w * (i > 1 ? 1 : .35) : 0);
-        while (q.drip > 1) { q.drip--; for (let k = 0; k < 2; k++) water.add(q.hx - fx * .3, q.h + .08, q.hz - fz * .3, vx * (.4 + R() * .3) + (R() - .5) * 2, 1 + R() * sp * .09, vz * (.4 + R() * .3) + (R() - .5) * 2, .5, .005 + R() * .006, .5); }
+        if (!q.on || q.kind) return; const side = i % 2 ? -1 : 1, lx = _dir.z * side, lz = -_dir.x * side, fx = _dir.x * back, fz = _dir.z * back; q.drip = (q.drip || 0) + (sp > 5 ? dt * (sp - 4) * 1.6 * w * (i > 1 ? 1 : .4) : 0);
+        while (q.drip > 1) { q.drip--; const b = R() * dt, a = R(), l = (R() - .5) * .2; water.add(q.hx - vx * b - fx * (.12 + .16 * a) + lx * l, q.h + .02 + .16 * a * a, q.hz - vz * b - fz * (.12 + .16 * a) + lz * l, vx * (.55 + .3 * R()) + lx * (R() - .4) * 1.2, .5 + sp * (.03 + .06 * a), vz * (.55 + .3 * R()) + lz * (R() - .4) * 1.2, .0026, .55, .45, .8, b); }
         const pd = q.pud || 0; if (pd > .25 && sp > 2) {
-          q.jet = (q.jet || 0) + dt * Math.min(1, sp / 16) * pd; const f = Math.min(sp, 34); 
-          for (let c = Math.min(60, q.jet * 1700); c > 0; c--) { const e = R(), s = f * (.10 + .24 * R()), g = R() < .82 ? 1 : -.6, up = f * (.05 + .16 * e * e) + .5; water.add(q.hx + lx * .12 * g + (R() - .5) * .1, q.h + .03, q.hz + lz * .12 * g + (R() - .5) * .1, vx * (.25 + .3 * R()) + lx * s * g, up, vz * (.25 + .3 * R()) + lz * s * g, .35 + up * .16, .003 + .02 * R() ** 3, .8); }
-          q.jet = 0; if (!q.was) { audio.splash(clamp(sp / 26, .15, 1) * pd); q.was = .25; water.ring(q.hx, q.hz, Math.min(1, sp / 12)); }
+          const r = Math.min(1, sp / 14) * pd * (i > 1 ? .7 : 1) * WR; plume(q.hx, q.hz, q.h, vx, vz, lx, lz, sp, i * 9, r, dt, pd); plume(q.hx, q.hz, q.h, vx, vz, -lx, -lz, sp * .26, i * 9 + 4, r * .22, dt, pd);
+          if (!q.was) { audio.splash(clamp(sp / 26, .15, 1) * pd); q.was = .25; water.ring(q.hx, q.hz, Math.min(1, sp / 12)); }
         } q.was = Math.max(0, (q.was || 0) - (pd > .25 ? 0 : dt));
       });
-      for (const v of traffic.list) if (v.on && v.v > 6 && (v.x - car.pos.x) ** 2 + (v.z - car.pos.z) ** 2 < 4900 && R() < dt * 22) { const r = v.wb[1], n = roads.nearest(v.x, v.z, 9, hit3), s = Math.sin(v.h), c = Math.cos(v.h), g = R() < .5 ? .7 : -.7; if (n?.tun) continue; const x = v.x + s * r + c * g, z = v.z + c * r - s * g; for (let k = 0; k < 2; k++) water.add(x, v.y + .08, z, s * v.v * (.4 + R() * .3) + (R() - .5) * 2, 1 + R() * v.v * .09, c * v.v * (.4 + R() * .3) + (R() - .5) * 2, .5, .005 + R() * .006, .5); if (puddle(x, z) > .3) for (let k = 0; k < 12; k++) { const q = v.v * (.12 + R() * .2) * Math.sign(g); water.add(x, v.y + .04, z, s * v.v * .35 + c * q, 1 + R() * v.v * .13, c * v.v * .35 - s * q, .6, .005 + R() ** 2 * .018, .7); } }
+      for (const v of traffic.list) if (v.on && v.v > 6 && (v.x - car.pos.x) ** 2 + (v.z - car.pos.z) ** 2 < 2500) { const s = Math.sin(v.h), c = Math.cos(v.h), n = roads.nearest(v.x, v.z, 9, hit3); if (n?.tun) continue;
+        for (const g of [.75, -.75]) for (const wb of v.wb) { const x = v.x + s * wb + c * g, z = v.z + c * wb - s * g, sg = Math.sign(g), wx = s * v.v, wz = c * v.v; if (R() < dt * v.v * .5) water.add(x, v.y + .08, z, wx * (.5 + .3 * R()), .5 + v.v * .06 * R(), wz * (.5 + .3 * R()), .0026, .55, .45, .8); if (puddle(x, z) > .3) plume(x, z, v.y, wx, wz, c * sg, -s * sg, v.v, v.i + g + wb, WR * .4, dt, .7); } }
     }
     water.update(camV, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360)));
   }

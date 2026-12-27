@@ -9,9 +9,8 @@ export class EngineSound {
     const F = (type, f, g = 0, q = .7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = g; b.Q.value = q; return b; };
     this.bus = c.createGain(); this.bus.gain.value = 1; this.low = F('lowshelf', 170, 5); this.lp = F('lowpass', 7000); const sh = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) cu[i] = Math.tanh((i / 512 - 1) * 1.7) / 1.1; sh.curve = cu; sh.oversample = '2x';
     this.bus.connect(sh).connect(this.low).connect(this.lp).connect(this.duck = c.createGain()).connect(out);
-    // petardazos: directo más un rebote breve en la montaña
-    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);      // el brap grabado lleva su propio volumen y va sin eco: repetido parecía otro cambio
-    this.popLp.connect(dl).connect(df).connect(dg).connect(out); const d2 = c.createDelay(1), g2 = c.createGain(); d2.delayTime.value = .17; g2.gain.value = .5; dg.connect(d2).connect(g2).connect(out);
+    // petardazos y brap: directos y sin eco propio; en los túneles resuenan con el resto del coche
+    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop);
   }
