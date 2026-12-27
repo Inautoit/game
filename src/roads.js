@@ -1,25 +1,59 @@
 import * as THREE from 'three';
+import { TLAMP, TW } from './tunnels.js';
 import { clamp, lerp, sstep, noise, patch, GeoBuilder, vertexMat, canvasTex, rng } from './util.js';
 
 export const HW = 3.7;          // semiancho del asfalto
 export const LANE = 1.72;       // centro del carril respecto al eje
 const SH = 1.6;                 // arcén de grava
 const CELL = 20;
+const RJ = 22;                  // hasta aquí llega la influencia de un cruce
+
+// Túneles: tramo, principio y fin en metros, nombre, luz (0 blanca, 1 anaranjada)
+const TUNNELS = [
+  [2, 1392, 1480, 'Túnel de la Fuente', 1], [2, 3040, 3220, 'Túnel del Puerto', 0], [6, 2460, 2920, 'Túnel de la Cara Este', 1],
+  [0, 1482, 1572, 'Túnel del Lago', 0], [5, 2021, 2421, 'Túnel del Hayedo', 0], [7, 2050, 2160, 'Túnel del Barranco', 1],
+];
+
+// Suaviza la rasante: llana al llegar al cruce y sin cambios bruscos de pendiente (radio vertical mínimo de 650 m)
+function profile(p, ya, yb) {
+  const m = p.length / 3, y = new Float32Array(m), lim = 16 / 650; for (let i = 0; i < m; i++) y[i] = p[i * 3 + 1];
+  for (let k = 0; k < 1500; k++) {
+    for (let i = 0; i < 4; i++) { y[i] = ya; y[m - 1 - i] = yb; } let mx = 0;
+    for (let q = 0; q < 2; q++) for (let i = 1 + q; i < m - 1; i += 2) { const d = y[i - 1] - 2 * y[i] + y[i + 1], o = Math.abs(d) - lim; if (o <= 0) continue; if (o > mx) mx = o; const c = Math.sign(d) * o / 6; y[i] += 2 * c; y[i - 1] -= c; y[i + 1] -= c; }
+    if (mx < .002) break;
+  }
+  const out = p.slice(); for (let i = 0; i < m; i++) out[i * 3 + 1] = y[i]; return out;
+}
 
 // Red de carreteras. Convenio: tangente (tx,tz); lat > 0 es la izquierda de la marcha (tz,-tx).
 export class Roads {
   constructor(data) {
     this.nodes = data.nodes.map((n, i) => ({ ...n, id: i, edges: [] }));
-    this.edges = data.edges.map((e, id) => this._edge(e, id));
+    this.edges = data.edges.map((e, id) => this._edge({ ...e, p: profile(e.p, data.nodes[e.a].y, data.nodes[e.b].y) }, id));
+    this.tunnels = TUNNELS.map(([id, a, b, name, hue]) => { const t = { e: this.edges[id], a, b, name, hue, L: b - a }; t.e.tun.push(t); return t; });
     this.edges.forEach((e) => { this.nodes[e.a].edges.push({ e, dir: 1 }); this.nodes[e.b].edges.push({ e, dir: -1 }); });
     this.grid = new Map();
     this.edges.forEach((e) => { for (let i = 0; i < e.n - 1; i++) { const k = this._key(e.x[i], e.z[i]); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(e, i); } });
-    this.hit = {};
+    this.hit = {}; this.jn = { d: 0, y: 0 };
+    for (const n of this.nodes) n.arms = n.edges.map(({ e, dir }) => { const a = []; for (let i = 0; i < 24; i++) { const q = dir > 0 ? i : e.n - 1 - i; a.push(e.x[q], e.y[q], e.z[q]); } return a; });
   }
+  // Superficie de los cruces: las ramas se funden en una sola, con las esquinas redondeadas. Da la distancia al eje y la altura
+  junction(x, z) {
+    for (const n of this.nodes) {
+      const r = Math.hypot(x - n.x, z - n.z); if (r > RJ) continue; const D = [], far = 1 - sstep(13, 21, r); let mn = 1e9, w = 0, y = 0;
+      for (const a of n.arms) { let b = 1e9, h = 0; for (let i = 0; i < a.length - 3; i += 3) { const dx = a[i + 3] - a[i], dz = a[i + 5] - a[i + 2], t = clamp(((x - a[i]) * dx + (z - a[i + 2]) * dz) / (dx * dx + dz * dz), 0, 1), d = Math.hypot(a[i] + dx * t - x, a[i + 2] + dz * t - z); if (d < b) { b = d; h = lerp(a[i + 1], a[i + 4], t); } } D.push([b, h]); mn = Math.min(mn, b); }
+      for (const [b, h] of D) { const q = (b === mn ? 1 : far) / (b * b + 1) ** 2; w += q; y += h * q; }
+      if (n.arms.length === 1) D.push([Math.max(0, r - 8), 0]);                 // final de carretera: sitio para dar la vuelta
+      const k = 13 * (1 - sstep(8, 17, r)); D.sort((a, b) => a[0] - b[0]); let d = D[0][0]; if (k > .01) for (let i = 1; i < D.length; i++) { const b = D[i][0], h = Math.max(0, k - Math.abs(d - b)) / k; d = Math.min(d, b) - h * h * k / 4; }
+      this.jn.d = Math.max(0, d); this.jn.y = y / w; this.jn.n = n; return this.jn;
+    }
+    return null;
+  }
+  tunnel(e, s, m = 0) { for (const t of e.tun) if (s >= t.a - m && s <= t.b + m) return t; return null; }
   _key(x, z) { return (Math.floor(x / CELL) + 500) * 1000 + Math.floor(z / CELL) + 500; }
 
   _edge({ a, b, name, p }, id) {
-    const m = p.length / 3, n = (m - 1) * 2 + 1, F = () => new Float32Array(n), e = { id, a, b, name, n, x: F(), y: F(), z: F(), s: F(), tx: F(), tz: F(), k: F(), bank: F(), fade: F() };
+    const m = p.length / 3, n = (m - 1) * 2 + 1, F = () => new Float32Array(n), e = { id, a, b, name, n, x: F(), y: F(), z: F(), s: F(), tx: F(), tz: F(), k: F(), bank: F(), fade: F(), tun: [] };
     const at = (i, c) => p[clamp(i, 0, m - 1) * 3 + c];
     for (let i = 0; i < n; i++) for (const [arr, c] of [[e.x, 0], [e.y, 1], [e.z, 2]]) { const j = i >> 1; arr[i] = i & 1 ? (-at(j - 1, c) + 9 * at(j, c) + 9 * at(j + 1, c) - at(j + 2, c)) / 16 : at(j, c); }
     for (let i = 1; i < n; i++) e.s[i] = e.s[i - 1] + Math.hypot(e.x[i] - e.x[i - 1], e.z[i] - e.z[i - 1]);
@@ -28,7 +62,7 @@ export class Roads {
     const raw = F();                                                          // curvatura con signo (+ izquierda)
     for (let i = 3; i < n - 3; i++) raw[i] = (e.tz[i - 3] * e.tx[i + 3] - e.tx[i - 3] * e.tz[i + 3]) / (e.s[i + 3] - e.s[i - 3]);
     for (let i = 0; i < n; i++) { let q = 0, w = 0; for (let o = -5; o <= 5; o++) if (raw[i + o] !== undefined) { q += raw[i + o]; w++; } e.k[i] = q / w; }
-    for (let i = 0; i < n; i++) { const d = Math.min(e.s[i], e.len - e.s[i]); e.fade[i] = sstep(11, 17, d); e.bank[i] = clamp(e.k[i] * 1.6, -.055, .055) * sstep(18, 45, d); }
+    for (let i = 0; i < n; i++) { const d = Math.min(e.s[i], e.len - e.s[i]); e.fade[i] = sstep(11, 17, d); e.bank[i] = clamp(e.k[i] * 1.6, -.055, .055) * sstep(24, 50, d); }
     return e;
   }
 
@@ -48,7 +82,7 @@ export class Roads {
     out.e = be; out.i = bi; out.t = bt; out.dist = Math.sqrt(best); out.tx = tx; out.tz = tz;
     out.lat = Math.sign((x - be.x[bi]) * tz - (z - be.z[bi]) * tx || 1) * out.dist; out.s = lerp(be.s[bi], be.s[bi + 1], bt);
     out.y = lerp(be.y[bi], be.y[bi + 1], bt) - lerp(be.bank[bi], be.bank[bi + 1], bt) * clamp(out.lat, -HW, HW);
-    return out;
+    out.tun = be.tun.length ? this.tunnel(be, out.s) : null; return out;
   }
   // Interpola un punto del tramo. o = {x,y,z,tx,tz,k,bank}
   at(e, s, o) {
@@ -62,12 +96,13 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
   const group = new THREE.Group(); scene.add(group);
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: .9 }), 'road', {
     uniforms: { tA: { value: A.asphalt }, tN: { value: A.asphaltN }, tG: { value: A.ground } },
-    vpars: 'attribute vec4 aR; varying vec4 vR; varying vec3 vWP;',
-    vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vWP = (modelMatrix * vec4(position, 1.)).xyz;']],
-    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP; float wetR;
+    vpars: 'attribute vec4 aR; attribute vec3 aT; varying vec4 vR; varying vec3 vWP, vT;',
+    vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vT = aT; vWP = (modelMatrix * vec4(position, 1.)).xyz;']],
+    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP, vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK; float pud;
+      ${TLAMP}
       float band(float d, float hw) { float a = fwidth(d) * .75 + .004; return 1. - smoothstep(hw - a, hw + a, abs(d)); }`,
     frag: [
-      ['#include <map_fragment>', `
+      ['#include <map_fragment>', `gOpen = 1. - vT.x; gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x;
         vec2 uv = vWP.xz * .21; float lat = vR.x, al = abs(lat);
         vec3 a = texture(tA, uv).rgb, big = texture(tA, vWP.xz * .023).rgb;
         float wear = .5 + .5 * cos((al - 1.72) * 6.2832 / 1.55);                       // rodadas pulidas
@@ -95,7 +130,7 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
   for (const e of roads.edges) {
     e.rail = [new Uint8Array(e.n), new Uint8Array(e.n)];                      // [izquierda, derecha]
     for (let i = 0; i < e.n; i++) {
-      const d = Math.min(e.s[i], e.len - e.s[i]); if (d < 24) continue;
+      const d = Math.min(e.s[i], e.len - e.s[i]); if (d < 24 || roads.tunnel(e, e.s[i], 1)) continue;
       for (const sd of [0, 1]) {
         const g = sd ? -1 : 1, X = (l) => e.x[i] + e.tz[i] * g * l, Z = (l) => e.z[i] - e.tx[i] * g * l;
         const h = Math.min(terrain.h(X(9), Z(9)), terrain.h(X(14), Z(14)) + 1.2);
@@ -108,16 +143,19 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
       for (let i = 0; i < e.n; i++) if (r[i]) for (const sd of r === e.rail[0] ? [1] : [-1]) { const q = roads.nearest(e.x[i] + e.tz[i] * sd * (HW + .9), e.z[i] - e.tx[i] * sd * (HW + .9), 18, tmp); if (q && q.dist < HW + .6) r[i] = 0; }
     }
     const solid = new Uint8Array(e.n);
-    for (let i = 0; i < e.n; i++) for (let o = -26; o <= 26; o += 2) if (Math.abs(e.k[i + o] || 0) > .0075) { solid[i] = 1; break; }
+    for (let i = 0; i < e.n; i++) for (let o = -26; o <= 26; o += 2) if (Math.abs(e.k[i + o] || 0) > .0075) { solid[i] = 1; break; } for (let i = 0; i < e.n; i++) if (roads.tunnel(e, e.s[i], 40)) solid[i] = 1;
     const STEP = 100;
-    for (let c = 0; c < e.n - 1; c += STEP) {
-      const end = Math.min(e.n - 1, c + STEP), pos = [], nor = [], ar = [], idx = [], rp = [], rn = [], rc = [], rm = [], ri = [], posts = new GeoBuilder();
+    const i0 = 7, i1 = e.n - 1 - (roads.nodes[e.b] ? 7 : 0);
+    for (let c = i0; c < i1; c += STEP) {
+      const end = Math.min(i1, c + STEP), pos = [], nor = [], ar = [], at = [], idx = [], rp = [], rn = [], rc = [], rm = [], ri = [], posts = new GeoBuilder();
       const L = [-(HW + SH + 1.6), -(HW + SH), -HW, 0, HW, HW + SH, HW + SH + 1.6];
       for (let i = c; i <= end; i++) {
-        const lx = e.tz[i], lz = -e.tx[i];
+        const lx = e.tz[i], lz = -e.tx[i], T = roads.tunnel(e, e.s[i]), near = e.tun.find((t) => e.s[i] > t.a - 40 && e.s[i] < t.b + 40);
         L.forEach((l, q) => {
           const x = e.x[i] + lx * l, z = e.z[i] + lz * l, al = Math.abs(l); let y = e.y[i] - e.bank[i] * clamp(l, -HW, HW);
           if (al > HW + .1) y = al > HW + SH + .1 ? Math.min(y - .4, terrain.h(x, z)) - 1.4 : Math.min(y - .1, terrain.h(x, z) - .04);
+          if (T && al > HW + .1) y = e.y[i] - .1;
+          at.push(T ? 1 : 0, near ? Math.min(Math.abs(e.s[i] - near.a), Math.abs(near.b - e.s[i])) : 0, near ? near.hue : 0);
           pos.push(x, y, z); const b = e.bank[i]; nor.push(lx * b, 1, lz * b); ar.push(l, e.s[i], solid[i], e.fade[i]);
           if (i < end && q < 6) { const o = (i - c) * 7 + q; idx.push(o, o + 7, o + 1, o + 1, o + 7, o + 8); }
         });
@@ -128,7 +166,7 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
           if (i % 2 === 0) posts.box(.1, 1.1, .06, bx + lx * g * .06, y + .1, bz + lz * g * .06, 0x8c9094, .4, .95, Math.atan2(e.tx[i], e.tz[i]));
         }
       }
-      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setIndex(idx);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(at, 3)); g.setIndex(idx);
       const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
       // el raíl continúa aunque solo un extremo esté marcado: se filtran los índices fuera de rango
       const nV = rp.length / 3, good = []; for (let q = 0; q < ri.length; q += 3) if (Math.max(ri[q], ri[q + 1], ri[q + 2]) < nV) good.push(ri[q], ri[q + 1], ri[q + 2]);
@@ -138,10 +176,20 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
       }
     }
   }
-  // Explanada de cada cruce
+  // Asfalto de cada cruce: misma altura que pisan las ruedas y esquinas redondeadas hasta el borde de cada rama
   for (const n of roads.nodes) {
-    const R = n.edges.length === 1 ? 13 : 10.5, g = new THREE.CircleGeometry(R, 40); g.rotateX(-Math.PI / 2); g.translate(n.x, n.y - .012, n.z);
-    const k = g.attributes.position.count; g.setAttribute('aR', new THREE.Float32BufferAttribute(new Float32Array(k * 4), 4)); const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
+    const A = 120, K = 7, RP = 17, pos = [], ar = [], idx = [], J = (x, z) => roads.junction(x, z), W = K + 3;
+    for (let a = 0; a < A; a++) {
+      const cx = Math.cos(a / A * Math.PI * 2), cz = Math.sin(a / A * Math.PI * 2), edge = (lim) => { let r = 1; while (r < RP && J(n.x + cx * r, n.z + cz * r).d < lim) r += .1; return Math.min(r, RP); };
+      const r0 = edge(HW), r1 = Math.max(r0, edge(HW + SH)), r2 = r1 < RP ? r1 + 1.6 : r1;
+      for (let k = 0; k < W; k++) {
+        const r = k <= K ? r0 * k / K : k === K + 1 ? r1 : r2, x = n.x + cx * r, z = n.z + cz * r, j = J(x, z), y = k <= K ? j.y - .012 : k === K + 1 ? Math.min(j.y - (r0 < RP ? .1 : .012), r0 < RP ? terrain.h(x, z) - .04 : 1e9) : j.y - (r1 < RP ? 1.8 : .012);
+        pos.push(x, y, z); ar.push(k <= K ? Math.min(j.d, HW) : k === K + 1 ? Math.max(j.d, r0 < RP ? HW + .2 : 0) : HW + SH + 1.6, 0, 0, 0);
+        const p = a * W + k, q = ((a + 1) % A) * W + k; if (k < W - 1) idx.push(p, q, p + 1, p + 1, q, q + 1);
+      }
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setAttribute('aT', new THREE.Float32BufferAttribute(new Float32Array(pos.length), 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; group.add(m);
   }
   group.children.forEach((m) => { m.matrixAutoUpdate = false; });
   return group;
@@ -166,15 +214,15 @@ function signAtlas() {
 }
 export function buildRoadside(scene, roads, terrain) {
   const spots = [], hitos = [], r = rng(5);
-  const put = (e, i, dir, type, size = .8, h = 1.9, off = 1.75) => { const g = -dir; spots.push({ x: e.x[i] + e.tz[i] * g * (HW + off), z: e.z[i] - e.tx[i] * g * (HW + off), a: Math.atan2(-e.tx[i] * dir, -e.tz[i] * dir), type, size, h }); };
+  const put = (e, i, dir, type, size = .8, h = 1.9, off = 1.75) => { if (roads.tunnel(e, e.s[i], 3)) return; const g = -dir; spots.push({ x: e.x[i] + e.tz[i] * g * (HW + off), z: e.z[i] - e.tx[i] * g * (HW + off), a: Math.atan2(-e.tx[i] * dir, -e.tz[i] * dir), type, size, h }); };
   for (const e of roads.edges) {
-    for (let i = 10; i < e.n - 10; i += 20) for (const g of [1, -1]) { const x = e.x[i] + e.tz[i] * g * (HW + .75), z = e.z[i] - e.tx[i] * g * (HW + .75); hitos.push([x, terrain.h(x, z), z, Math.atan2(e.tx[i], e.tz[i])]); }
+    for (let i = 10; i < e.n - 10; i += 20) if (!roads.tunnel(e, e.s[i], 2)) for (const g of [1, -1]) { const x = e.x[i] + e.tz[i] * g * (HW + .75), z = e.z[i] - e.tx[i] * g * (HW + .75); hitos.push([x, terrain.h(x, z), z, Math.atan2(e.tx[i], e.tz[i])]); }
     let last = -99;
     for (let i = 60; i < e.n - 40; i++) {
       const R = 1 / Math.max(1e-6, Math.abs(e.k[i])); if (R > 45 || i - last < 45 || Math.abs(e.k[i]) < Math.abs(e.k[i + 1])) continue; last = i;
       const left = e.k[i] > 0;
       put(e, i - 34, 1, left ? SIGN.curveL : SIGN.curveR); if (i + 34 < e.n - 10) put(e, i + 34, -1, left ? SIGN.curveR : SIGN.curveL);
-      if (R < 34) for (let o = -8; o <= 8; o += 4) { const g = left ? -1 : 1, q = i + o, x = e.x[q] + e.tz[q] * g * (HW + 1.7), z = e.z[q] - e.tx[q] * g * (HW + 1.7); for (const f of [1, -1]) spots.push({ x, z, a: Math.atan2(-e.tx[q] * f, -e.tz[q] * f) + (left ? .35 : -.35) * f, type: (f > 0) === left ? SIGN.chevL : SIGN.chevR, size: .75, h: .95 }); }
+      if (R < 34) for (let o = -8; o <= 8; o += 4) { const g = left ? -1 : 1, q = i + o; if (roads.tunnel(e, e.s[q], 3)) continue; const x = e.x[q] + e.tz[q] * g * (HW + 1.7), z = e.z[q] - e.tx[q] * g * (HW + 1.7); for (const f of [1, -1]) spots.push({ x, z, a: Math.atan2(-e.tx[q] * f, -e.tz[q] * f) + (left ? .35 : -.35) * f, type: (f > 0) === left ? SIGN.chevL : SIGN.chevR, size: .75, h: .95 }); }
     }
     for (let i = 130; i < e.n - 60; i += 420) { put(e, i, 1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); put(e, e.n - i, -1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); }
     for (const d of [1, -1]) { const i = d > 0 ? 30 : e.n - 31; if (e.id > 1) put(e, i, d, r() < .5 ? SIGN.bends : SIGN.snow); else put(e, i, d, SIGN.deer); }
@@ -195,3 +243,4 @@ export function buildRoadside(scene, roads, terrain) {
   hitos.forEach(([x, y, z, a], i) => hm.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(Y, a), S3.setScalar(1))));
   return spots;
 }
+export { TW };

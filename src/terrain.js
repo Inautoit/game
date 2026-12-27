@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { clamp, lerp, sstep, noise, fbm, patch, G, AMBIENT, AMB_PARS } from './util.js';
-import { HW } from './roads.js';
+import { HW, TW } from './roads.js';
 
 export const N = 2048, C = 2.5, HALF = 2560, SIZE = 5120;
 const LEAF = 32;
@@ -15,12 +15,32 @@ export class Terrain {
     // 2) relieve fino, mayor cuanto más pendiente
     for (let j = 1; j < N - 1; j++) for (let i = 1; i < N - 1; i++) { const o = j * N + i; if (H[o] < this.lake) continue; const s = Math.min(1.2, Math.abs(H[o + 1] - H[o]) + Math.abs(H[o + N] - H[o])); H[o] += (noise(i * .31, j * .31) - .5) * (.25 + s * 1.7) + (noise(i * .09, j * .09) - .5) * s * 3; }
     // 3) excava y rellena para asentar la carretera
-    const wh = new Float32Array(N * N), w = new Float32Array(N * N), D = this.D = new Float32Array(N * N).fill(99), R = 23, rc = Math.ceil(R / C);
+    this._hills(roads);
+    const cov = this.cov, wh = new Float32Array(N * N), w = new Float32Array(N * N), D = this.D = new Float32Array(N * N).fill(99), R = 23, rc = Math.ceil(R / C);
     const stamp = (x, y, z) => { const ci = Math.round((x + HALF) / C), cj = Math.round((z + HALF) / C); for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) { const d2 = (i * C - HALF - x) ** 2 + (j * C - HALF - z) ** 2; if (d2 > R * R) continue; const o = j * N + i, q = 1 / (d2 * d2 + 1); wh[o] += y * q; w[o] += q; const d = Math.sqrt(d2); if (d < D[o]) D[o] = d; } };
-    for (const e of roads.edges) for (let i = 0; i < e.n; i++) stamp(e.x[i], e.y[i], e.z[i]);
-    for (const nd of roads.nodes) for (let a = 0; a < 12; a++) for (const r of [4, 8]) stamp(nd.x + Math.cos(a * .5236) * r, nd.y, nd.z + Math.sin(a * .5236) * r);
-    for (let o = 0; o < N * N; o++) if (D[o] < 90) { const r = wh[o] / w[o] - .3; H[o] = lerp(r, H[o], sstep(HW + 2.4, 22, D[o])); }
+    for (const e of roads.edges) for (let i = 0; i < e.n; i++) if (!roads.tunnel(e, e.s[i], -1)) stamp(e.x[i], e.y[i], e.z[i]);
+    for (const nd of roads.nodes) for (let a = 0; a < 24; a++) for (let r = 3; r < 16; r += 2.5) { const x = nd.x + Math.cos(a * .2618) * r, z = nd.z + Math.sin(a * .2618) * r, j = roads.junction(x, z); if (j.d < HW + .3) stamp(x, j.y, z); }
+    for (let o = 0; o < N * N; o++) if (D[o] < 90) { if (cov[o] === 1) { D[o] = 99; continue; } const r = wh[o] / w[o] - .3; H[o] = lerp(r, H[o], sstep(HW + 2.4, cov[o] ? cov[o] / 5 : 22, D[o])); }
     this._maps(); this._mesh(A); this._far(A); this._water();
+  }
+
+  // Monte sobre los túneles. cov: 1 cubierto (no se excava); otro valor, ancho del desmonte ante la boca (x5)
+  _hills(roads) {
+    const H = this.H, cov = this.cov = new Uint8Array(N * N), R = 62; this.holes = new Set(); this.mouths = [];
+    for (const t of roads.tunnels) {
+      const e = t.e, P = []; for (let s = t.a; s <= t.b + .01; s += (t.b - t.a) / Math.ceil((t.b - t.a) / 2)) P.push(roads.at(e, s, {})); t.P = P;
+      const n = P.length, f = P[0], l = P[n - 1]; t.ends = [[f.x, f.y, f.z, f.tx, f.tz], [l.x, l.y, l.z, -l.tx, -l.tz]]; this.mouths.push(...t.ends);
+      const x0 = Math.min(...P.map((p) => p.x)) - R, x1 = Math.max(...P.map((p) => p.x)) + R, z0 = Math.min(...P.map((p) => p.z)) - R, z1 = Math.max(...P.map((p) => p.z)) + R, ci = (v) => clamp(Math.round((v + HALF) / C), 1, N - 2);
+      for (let j = ci(z0); j <= ci(z1); j++) for (let i = ci(x0); i <= ci(x1); i++) {
+        const x = i * C - HALF, z = j * C - HALF, o = j * N + i; let b = 1e12, k = 0; for (let q = 0; q < n; q++) { const d = (P[q].x - x) ** 2 + (P[q].z - z) ** 2; if (d < b) { b = d; k = q; } }
+        const d = Math.sqrt(b); if (d > R) continue; let along = 9; if (k < 2) along = (x - f.x) * f.tx + (z - f.z) * f.tz; else if (k > n - 3) along = (l.x - x) * l.tx + (l.z - z) * l.tz;
+        const inn = along > 1, m = Math.min(k, n - 1 - k) * t.L / (n - 1), top = 9.4 + sstep(0, 16, m) * 2.4 + Math.min(9, t.L * .03) * sstep(8, 60, m) + (noise(x * .06, z * .06) - .5) * 5 * sstep(2, 14, m) + (noise(x * .2, z * .2) - .5) * 1.6;
+        const T = P[k].y + top - Math.max(0, d - 11) * .62 - (inn ? 0 : -along * .25); H[o] = lerp(Math.max(H[o], T), H[o], sstep(R - 24, R, d));
+        if (inn && d < 25) { cov[o] = 1; if (d < 13) H[o] = Math.max(H[o], P[k].y + 9); } else if (!inn && d < 40) cov[o] = Math.round(lerp(11, 22, sstep(5, 38, d)) * 5);
+      }
+    }
+    // el escalón de cada boca queda detrás del muro: se quitan las celdas que cruzarían el hueco
+    for (const [mx, , mz, tx, tz] of this.mouths) { const a = Math.round((mx + HALF) / C), b = Math.round((mz + HALF) / C); for (let j = b - 6; j <= b + 6; j++) for (let i = a - 6; i <= a + 6; i++) { const o = j * N + i, x = (i + .5) * C - HALF - mx, z = (j + .5) * C - HALF - mz; if (Math.abs(x * tz - z * tx) > TW + 2.6) continue; const c = (cov[o] === 1) + (cov[o + 1] === 1) + (cov[o + N] === 1) + (cov[o + N + 1] === 1); if (c && c < 4) this.holes.add(o); } }
   }
 
   // Altura del terreno (bilineal)
@@ -29,10 +49,10 @@ export class Terrain {
     return (H[o] * (1 - fx) + H[o + 1] * fx) * (1 - fy) + (H[o + N] * (1 - fx) + H[o + N + 1] * fx) * fy;
   }
   // Suelo por el que se conduce: asfalto, arcén o monte. Devuelve la altura; this.kind = 0 asfalto, 1 grava, 2 campo
-  ground(x, z) {
-    const r = this.roads.nearest(x, z, 16), t = this.h(x, z); this.kind = 2;
-    for (const n of this.roads.nodes) if ((x - n.x) ** 2 + (z - n.z) ** 2 < 100) { this.kind = 0; return n.y; }
-    if (!r) return t;
+  ground(x, z, y) {
+    const r = this.roads.nearest(x, z, 16), t = this.h(x, z); this.kind = 2; if (!r) return t;
+    if (r.tun) { if (y > r.y + 7 || r.dist > 12) return t; this.kind = 0; return r.y + sstep(HW + .1, HW + .4, r.dist) * .12; }
+    const j = this.roads.junction(x, z); if (j) { r.dist = j.d; r.y = j.y; }
     if (r.dist < HW) { this.kind = 0; return r.y; }
     if (r.dist < HW + 1.6) { this.kind = 1; return lerp(r.y, t, (r.dist - HW) / 1.6); }
     return t;
@@ -98,6 +118,10 @@ export class Terrain {
     this.ring = ring; const b = g * g, m = ring.length; for (let k = 0; k < m; k++) { const a = ring[k], c = ring[(k + 1) % m], d = b + k, e = b + (k + 1) % m; idx.push(a, c, d, d, c, e); }
     this.index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
   }
+  _cut(ci, cj, g) {                                                 // índice sin las celdas que taparían la boca de un túnel
+    let A = null; for (let j = 0; j < LEAF; j++) for (let i = 0; i < LEAF; i++) if (this.holes.has((cj + j) * N + ci + i)) { A ??= Array.from(this.index.array); A.fill(0, (j * LEAF + i) * 6, (j * LEAF + i) * 6 + 6); }
+    return A ? new THREE.BufferAttribute(new Uint16Array(A), 1) : this.index;
+  }
   _node(ci, cj, step) {
     const key = step * 4e6 + (cj / LEAF) * 2000 + ci / LEAF; let m = this.cache.get(key); if (m) return m;
     const g = LEAF + 1, p = new Float32Array((g * g + this.ring.length) * 3), H = this.H, D = this.D; let mn = 1e9, mx = -1e9;
@@ -106,16 +130,17 @@ export class Terrain {
       if (step > 1 && D[b * N + a] < step * C * 1.5 + HW + 2) { const r = Math.min(step, 8), q = Math.max(1, r >> 2); for (let v = -r; v <= r; v += q) for (let u = -r; u <= r; u += q) { const aa = clamp(a + u, 0, N - 1), bb = clamp(b + v, 0, N - 1), t = H[bb * N + aa]; if (D[bb * N + aa] < HW + 3 && t < h) h = t; } h -= .15 * step; }
       const o = (j * g + i) * 3; p[o] = a * C - HALF; p[o + 1] = h; p[o + 2] = b * C - HALF; if (h < mn) mn = h; if (h > mx) mx = h;
     }
-    const drop = 1.5 + step * C * .9; this.ring.forEach((r, k) => { const o = (g * g + k) * 3; p[o] = p[r * 3]; p[o + 1] = p[r * 3 + 1] - drop; p[o + 2] = p[r * 3 + 2]; });
-    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setIndex(this.index);
+    const drop = 1.5 + step * C * .9; this.ring.forEach((r, k) => { const o = (g * g + k) * 3; p[o] = p[r * 3]; p[o + 1] = p[r * 3 + 1] - (this.cov[Math.min(N - 1, cj + Math.floor(r / g) * step) * N + Math.min(N - 1, ci + r % g * step)] === 1 ? 1.2 : drop); p[o + 2] = p[r * 3 + 2]; });
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(p, 3)); geo.setIndex(step === 1 ? this._cut(ci, cj, g) : this.index);
     const s = LEAF * step * C / 2; geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(ci * C - HALF + s, (mn + mx) / 2, cj * C - HALF + s), Math.hypot(s * 1.42, (mx - mn) / 2 + drop));
     m = new THREE.Mesh(geo, this.mat); m.receiveShadow = true; m.matrixAutoUpdate = false; m.userData.key = key; this.cache.set(key, m); return m;
   }
+  _mouth(ci, cj, s, x, z) { const a = ci * C - HALF, b = cj * C - HALF; for (const m of this.mouths) if (m[0] > a - 12 && m[0] < a + s + 12 && m[2] > b - 12 && m[2] < b + s + 12 && Math.hypot(m[0] - x, m[2] - z) < 620) return true; return false; }
   update(cam, detail = 1.7) {
     const next = new Set(), x = cam.x, z = cam.z;
     const go = (ci, cj, step) => {
       const s = LEAF * step * C, dx = Math.max(0, Math.abs(ci * C - HALF + s / 2 - x) - s / 2), dz = Math.max(0, Math.abs(cj * C - HALF + s / 2 - z) - s / 2);
-      if (step > 1 && Math.hypot(dx, dz) < s * detail * .62) { const h = step / 2, o = LEAF * h; go(ci, cj, h); go(ci + o, cj, h); go(ci, cj + o, h); go(ci + o, cj + o, h); } else next.add(this._node(ci, cj, step));
+      if (step > 1 && (Math.hypot(dx, dz) < s * detail * .62 || this._mouth(ci, cj, s, x, z))) { const h = step / 2, o = LEAF * h; go(ci, cj, h); go(ci + o, cj, h); go(ci, cj + o, h); go(ci + o, cj + o, h); } else next.add(this._node(ci, cj, step));
     };
     const top = 32, w = LEAF * top; for (let j = 0; j < N; j += w) for (let i = 0; i < N; i += w) go(i, j, top);
     for (const m of this.active) if (!next.has(m)) this.group.remove(m);

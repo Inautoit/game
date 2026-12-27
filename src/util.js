@@ -18,7 +18,7 @@ export const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 9, y * 2.1 + 4)
 // ---------- uniformes compartidos por todos los materiales ----------
 export const G = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uFogSun: { value: new THREE.Color(1, .9, .7) },
-  uNight: { value: 0 }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() }, uProbe: { value: null }, uProbeK: { value: 0 },
+  uNight: { value: 0 }, uOpen: { value: 1 }, uLamp: { value: new THREE.Color(0, 0, 0) }, uWet: { value: 0 }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() }, uProbe: { value: null }, uProbeK: { value: 0 },
 };
 
 // Niebla atmosférica: densidad que baja con la altura y se tiñe hacia el sol.
@@ -41,6 +41,18 @@ vec3 applyFog(vec3 c) {
 THREE.ShaderChunk.fog_fragment = `#ifdef USE_FOG
 gl_FragColor.rgb = applyFog(gl_FragColor.rgb);
 #endif`;
+// Interior de los túneles: gOpen apaga sol y cielo; gLamp es la luz de las luminarias. Los coches (CAR_OPEN) usan la del jugador.
+THREE.ShaderChunk.common += `
+float gOpen = 1.; vec3 gLamp = vec3(0.);
+#ifdef CAR_OPEN
+uniform float uOpen; uniform vec3 uLamp;
+#endif`;
+THREE.ShaderChunk.clipping_planes_fragment += `
+#ifdef CAR_OPEN
+gOpen = uOpen; gLamp = uLamp;
+#endif`;
+THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gOpen;');
+THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( geometryNormal ) * gOpen + gLamp;').replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * gOpen + gLamp * .12;');
 THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
 
 // Los materiales Lambert ignoran el mapa de entorno: esta es su luz ambiental.
@@ -48,7 +60,7 @@ export const AMBIENT = ['#include <emissivemap_fragment>', 'totalEmissiveRadianc
 export const AMB_PARS = 'uniform vec3 uAmb, uAmbG;';
 
 // Reflejo del entorno real: sustituye el cielo genérico por la sonda que viaja con el coche.
-export const PROBE_PARS = 'uniform highp samplerCube uProbe; uniform float uProbeK;';
+export const PROBE_PARS = '#define CAR_OPEN\nuniform highp samplerCube uProbe; uniform float uProbeK;';
 export const PROBE = ['#include <lights_fragment_maps>', `#include <lights_fragment_maps>
   if (uProbeK > .5) { float ml = log2(float(textureSize(uProbe, 0).x));
     radiance = textureLod(uProbe, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), min(ml, sqrt(material.roughness) * ml * .95)).rgb * envMapIntensity;
@@ -88,10 +100,10 @@ export class GeoBuilder {                           // acumula triángulos con c
   }
 }
 // Material único para piezas hechas con GeoBuilder: rugosidad y metal salen del vértice.
-export function vertexMat(opts = {}) {
-  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, ...opts }), 'vertexMat', {
+export function vertexMat({ car, ...opts } = {}) {                    // car: se oscurece con el coche del jugador al entrar en un túnel
+  return patch(new THREE.MeshStandardMaterial({ vertexColors: true, ...opts }), car ? 'vertexMatCar' : 'vertexMat', {
     vpars: 'attribute vec2 aRM; varying vec2 vRM;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvRM = aRM;']],
-    fpars: 'varying vec2 vRM;', frag: [['#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;']],
+    fpars: (car ? '#define CAR_OPEN\n' : '') + 'varying vec2 vRM;', frag: [['#include <roughnessmap_fragment>', 'float roughnessFactor = vRM.x;'], ['#include <metalnessmap_fragment>', 'float metalnessFactor = vRM.y;']],
   });
 }
 export function canvasTex(w, h, draw, srgb = true) {

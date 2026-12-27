@@ -216,8 +216,8 @@ export class VehicleModel {
   constructor(type, count, scene, scale = 1) {
     const s = this.spec = { ...TYPES[type] }; if (scale > 1) s.res *= scale; this.count = count;
     const g = meshBody(s); this.light = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); this.light.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iLight', this.light);
-    this.body = new THREE.InstancedMesh(g, bodyMat(s), count); this.trim = new THREE.InstancedMesh(trims(s), VehicleModel.trimMat ??= vertexMat({ side: THREE.DoubleSide }), count);
-    this.wheel = new THREE.InstancedMesh(makeWheel(s.wR, s.wW, !!s.twin, 26), VehicleModel.wheelMat ??= vertexMat({}), count * 4);
+    this.body = new THREE.InstancedMesh(g, bodyMat(s), count); this.trim = new THREE.InstancedMesh(trims(s), VehicleModel.trimMat ??= vertexMat({ car: true, side: THREE.DoubleSide }), count);
+    this.wheel = new THREE.InstancedMesh(makeWheel(s.wR, s.wW, !!s.twin, 26), VehicleModel.wheelMat ??= vertexMat({ car: true }), count * 4);
     this.parts = [this.body, this.trim, this.wheel];
     for (const m of this.parts) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.wheelPos = [[1, s.zf], [-1, s.zf], [1, s.zr], [-1, s.zr]].map(([g2, z]) => new THREE.Vector3(g2 * s.track / 2, s.wR, z));

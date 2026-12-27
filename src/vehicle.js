@@ -69,7 +69,7 @@ export class Vehicle {
     const _ = this._, e = .45;
     for (const w of this.wheels) {
       _.r.copy(w.l).applyQuaternion(this.q).add(this.pos); const x = _.r.x, z = _.r.z;
-      w.h = this.ground(x, z); w.kind = this.ground.kind(); w.hx = x; w.hz = z; const a = this.ground(x + e, z), b = this.ground(x, z + e);
+      const Y = this.pos.y; w.h = this.ground(x, z, Y); w.kind = this.ground.kind(); w.hx = x; w.hz = z; const a = this.ground(x + e, z, Y), b = this.ground(x, z + e, Y);
       w.n.set(-(a - w.h) / e, 1, -(b - w.h) / e); if (w.n.lengthSq() > 3) w.n.set(0, 1, 0); w.n.normalize();
     }
   }
@@ -112,7 +112,7 @@ export class Vehicle {
     if (this.assist && !this.hand && sp > 9 && W[0].on) { const v = this.v.dot(fwd), want = clamp(v * Math.tan(this.steer) / (S.zf - S.zr), -9 / sp, 9 / sp), ex = this.w.y - want; if (Math.abs(ex) > .12) T.y -= (ex - Math.sign(ex) * .12) * 5200; }
     // carrocería contra el suelo
     for (const [x, y, z] of HULL) {
-      const p = _.r.set(x, y - this.cg, z).applyQuaternion(this.q), px = p.x + this.pos.x, pz = p.z + this.pos.z, gy = y < .5 ? this._hg(px, pz) : this.ground(px, pz), pen = gy - (p.y + this.pos.y);
+      const p = _.r.set(x, y - this.cg, z).applyQuaternion(this.q), px = p.x + this.pos.x, pz = p.z + this.pos.z, gy = y < .5 ? this._hg(px, pz) : this.ground(px, pz, this.pos.y), pen = gy - (p.y + this.pos.y);
       if (pen > 0) { const vel = _.b.crossVectors(this.w, p).add(this.v), N = clamp(pen * 160000 - vel.y * 7000, 0, 60000), t = Math.hypot(vel.x, vel.z) + .1, fr = .45 * N / t; const Fw = _.c.set(-vel.x * fr, N, -vel.z * fr); F.add(Fw); T.add(_.a.crossVectors(p, Fw)); if (vel.y < -1.2) this.impact = Math.max(this.impact, -vel.y); }
     }
     // integración

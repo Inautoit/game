@@ -6,7 +6,8 @@ import { makeGrade } from './grade.js';
 import { Probe, Shafts, Lights, Air, buildDetails } from './fx.js';
 import { G, clamp, lerp, sstep } from './util.js';
 import { loadAssets } from './assets.js';
-import { Roads, HW, LANE, buildRoadMeshes, buildRoadside } from './roads.js';
+import { buildTunnels, inside, GAP, HUES } from './tunnels.js';
+import { Roads, HW, TW, LANE, buildRoadMeshes, buildRoadside } from './roads.js';
 import { Terrain } from './terrain.js';
 import { Vegetation } from './vegetation.js';
 import { Sky, TIMES } from './sky.js';
@@ -39,8 +40,8 @@ async function boot() {
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(58, 1, .12, 14000);
   const A = await loadAssets((p) => { bar.style.transform = `scaleX(${p * .45})`; msg.textContent = 'Descargando el paisaje'; }, Q.tex);
   await step('Levantando las montañas', .5); const roads = new Roads(A.roads), terrain = new Terrain(A, roads); scene.add(terrain.group);
-  const ground = (x, z) => terrain.ground(x, z); ground.kind = () => terrain.kind;
-  await step('Asfaltando las carreteras', .62); const roadGroup = buildRoadMeshes(scene, roads, terrain, A); const signs = buildRoadside(scene, roads, terrain);
+  const ground = (x, z, y) => terrain.ground(x, z, y); ground.kind = () => terrain.kind;
+  await step('Asfaltando las carreteras', .62); const roadGroup = buildRoadMeshes(scene, roads, terrain, A); const signs = buildRoadside(scene, roads, terrain); buildTunnels(scene, roads, A);
   await step('Construyendo el pueblo', .7); const village = buildVillage(scene, roads, terrain);
   await step('Plantando el bosque', .74); Vegetation.prototype.block = (x, z) => village.houses.some((h) => Math.abs(h.x - x) < h.R + 3 && Math.abs(h.z - z) < h.R + 3); const veg = new Vegetation(scene, terrain, roads, A, renderer, Q);
   await step('Sacando el coche del garaje', .82); const car = new Vehicle(ground), models = {}, exhaust = new Exhaust(); let model = null;
@@ -88,7 +89,7 @@ async function boot() {
     if (S.mode === 'menu') { const a = car.heading + .62 + Math.sin(T * .12) * .35, port = innerWidth < innerHeight, d = port ? 8.4 : 6.3; cp.set(car.pos.x + Math.sin(a) * d, 0, car.pos.z + Math.cos(a) * d); cp.y = Math.max(ground(cp.x, cp.z) + .75, car.pos.y + .35); camera.position.copy(cp); camera.up.copy(UP); camera.lookAt(car.pos.x, car.pos.y + .35, car.pos.z); camera.setViewOffset(innerWidth, innerHeight, port ? 0 : -innerWidth * .17, port ? innerHeight * .22 : 0, innerWidth, innerHeight); f = 40; }
     else if (S.cam < 2) {
       camera.clearViewOffset(); const vh = sp > 4 && car.speed > 0 ? Math.atan2(car.v.x, car.v.z) : car.speed < -2 && S.rev > .8 ? car.heading + Math.PI : car.heading, k = 1 - Math.exp(-dt * (4.2 + sp * .05)); S.rev = car.speed < -1 ? (S.rev || 0) + dt : 0; const tgt = car.heading + Math.atan2(Math.sin(vh - car.heading), Math.cos(vh - car.heading)) * .55; ch += Math.atan2(Math.sin(tgt - ch), Math.cos(tgt - ch)) * k; if (camInit) ch = car.heading;
-      const far = S.cam === 1, d = (far ? 8.6 : 5.6) + sp * .014 - clamp(car.g.dot(v1.set(0, 0, 1).applyQuaternion(car.q)), -1, 1) * .0, hgt = far ? 2.7 : 1.62, a = ch + L.x + Math.PI, pit = L.y, slope = -v1.set(0, 0, 1).applyQuaternion(car.q).y * .75; cp.set(car.pos.x + Math.sin(a) * d * Math.cos(pit), car.pos.y + hgt + Math.sin(pit) * d + slope * d * Math.cos(L.x), car.pos.z + Math.cos(a) * d * Math.cos(pit)); const gy = ground(cp.x, cp.z) + .55; if (cp.y < gy) cp.y = gy;
+      const far = S.cam === 1, d = (far ? 8.6 : 5.6) + sp * .014 - clamp(car.g.dot(v1.set(0, 0, 1).applyQuaternion(car.q)), -1, 1) * .0, hgt = far ? 2.7 : 1.62, a = ch + L.x + Math.PI, pit = L.y, slope = -v1.set(0, 0, 1).applyQuaternion(car.q).y * .75; cp.set(car.pos.x + Math.sin(a) * d * Math.cos(pit), car.pos.y + hgt + Math.sin(pit) * d + slope * d * Math.cos(L.x), car.pos.z + Math.cos(a) * d * Math.cos(pit)); const gy = ground(cp.x, cp.z, car.pos.y) + .55; if (cp.y < gy) cp.y = gy; const q = roads.nearest(cp.x, cp.z, 14, hit3); if (q?.tun && car.pos.y < q.y + 7) { const o = Math.max(0, q.dist - TW + .6) * Math.sign(q.lat); cp.x -= q.tz * o; cp.z += q.tx * o; cp.y = Math.min(cp.y, q.y + 4.6 - Math.max(0, Math.abs(q.lat) - 3)); }
       if (camInit) camera.position.copy(cp); else { camera.position.x = cp.x; camera.position.z = cp.z; camera.position.y = lerp(camera.position.y, cp.y, 1 - Math.exp(-dt * 12)); } ct.set(car.pos.x - Math.sin(a) * 2, car.pos.y + (far ? .8 : .72), car.pos.z - Math.cos(a) * 2); camera.up.copy(UP); camera.lookAt(ct); f = 56 + clamp(sp / 65, 0, 1) * 20;
     } else {
       camera.clearViewOffset(); const inn = S.cam === 3; const eye = CARS[S.carId].eye; v1.set(inn ? eye[0] : 0, (inn ? eye[1] : 1.12) - .5, (inn ? eye[2] : 1.18) - car.s.zo).applyQuaternion(car.q).add(car.pos); camera.position.copy(v1); roll = lerp(roll, inn ? clamp(car.g.dot(v2.set(1, 0, 0).applyQuaternion(car.q)), -1, 1) * .02 : 0, 1 - Math.exp(-dt * 6)); const y = L.x + (inn ? car.steer * .45 : 0), p = -.055 - L.y * .8; v2.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).applyQuaternion(car.q).add(v1); camera.up.copy(up); camera.lookAt(v2); camera.rotateZ(roll); f = (inn ? 66 : 62) + clamp(sp / 65, 0, 1) * 10;
@@ -102,13 +103,18 @@ async function boot() {
   function collisions() {
     const p = car.pos, sh = Math.sin(car.heading), chh = Math.cos(car.heading); let imp = 0;
     for (const [a, b] of corners) { const x = p.x + sh * b + chh * a, z = p.z + chh * b - sh * a, r = roads.nearest(x, z, 8, hit); if (!r || Math.abs(r.lat) < HW + .78 || Math.abs(r.lat) > HW + 2.4 || !r.e.rail[r.lat > 0 ? 0 : 1][r.i] || p.y > r.y + 1.6) continue; const c = roads.nearest(p.x, p.z, 9, hit2); if (c && Math.sign(c.lat) === Math.sign(r.lat) && c.dist > HW + 1.6) continue; const g = -Math.sign(r.lat), nx = r.tz * g, nz = -r.tx * g; imp = Math.max(imp, car.collide(x, z, nx, nz, Math.abs(r.lat) - HW - .78, .12, .22)); if (car.v.length() > 6) sparks(x, r.y + .5, z, nx, nz); }
-    for (const t of veg.trees(p.x, p.z, 5)) { const dx = t.x - p.x, dz = t.z - p.z, lz = dx * sh + dz * chh, lx = dx * chh - dz * sh, qx = clamp(lx, -.92, .92), qz = clamp(lz, -2.28, 2.28), ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez); if (d > t.r || p.y > t.y + t.s * .8) continue; let nx = d > .001 ? -ex / d : -Math.sign(lx), nz = d > .001 ? -ez / d : 0; const wx = nx * chh + nz * sh, wz = -nx * sh + nz * chh; imp = Math.max(imp, car.collide(t.x, t.z, wx, wz, t.r - d)); }
+    const here = roads.nearest(p.x, p.z, 14, hit2), into = here?.tun && here.dist < TW;
+    if (!(p.y > (here?.y ?? 1e9) + 7)) for (const [a, b] of corners) {      // paredes de los túneles y muro de las bocas
+      const x = p.x + sh * b + chh * a, z = p.z + chh * b - sh * a, r = roads.nearest(x, z, 13, hit); if (!r || !r.tun || r.dist < TW - .12) continue; const g = -Math.sign(r.lat); if (into) { imp = Math.max(imp, car.collide(x, z, r.tz * g, -r.tx * g, r.dist - TW + .12, .12, .22)); if (car.v.length() > 6) sparks(x, r.y + .6, z, r.tz * g, -r.tx * g); }
+      else { const d = r.s - r.tun.a < r.tun.b - r.s ? -1 : 1, q = d < 0 ? r.s - r.tun.a : r.tun.b - r.s; if (q < 3) imp = Math.max(imp, car.collide(x, z, r.tx * d, r.tz * d, q, .15, .3)); }
+    }
+    for (const t of veg.trees(p.x, p.z, 5)) { const dx = t.x - p.x, dz = t.z - p.z, lz = dx * sh + dz * chh, lx = dx * chh - dz * sh, qx = clamp(lx, -.92, .92), qz = clamp(lz, -2.28, 2.28), ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez); if (d > t.r || p.y > t.y + t.s * .8 || p.y < t.y - 3) continue; let nx = d > .001 ? -ex / d : -Math.sign(lx), nz = d > .001 ? -ez / d : 0; const wx = nx * chh + nz * sh, wz = -nx * sh + nz * chh; imp = Math.max(imp, car.collide(t.x, t.z, wx, wz, t.r - d)); }
     for (const h of village.houses) { if (Math.hypot(h.x - p.x, h.z - p.z) > h.R + 4) continue; const s = Math.sin(h.a), c = Math.cos(h.a); for (const [a, b] of corners) { const x = p.x + sh * b + chh * a - h.x, z = p.z + chh * b - sh * a - h.z, lx = x * c - z * s, lz = x * s + z * c, px = h.w / 2 - Math.abs(lx), pz = h.d / 2 - Math.abs(lz); if (px < 0 || pz < 0) continue; const nx = px < pz ? Math.sign(lx) : 0, nz = px < pz ? 0 : Math.sign(lz); imp = Math.max(imp, car.collide(x + h.x, z + h.z, nx * c + nz * s, -nx * s + nz * c, Math.min(px, pz))); } }
     for (const l of village.lamps) { const dx = l.x - p.x, dz = l.z - p.z; if (dx * dx + dz * dz > 9) continue; const lz = dx * sh + dz * chh, lx = dx * chh - dz * sh, ex = lx - clamp(lx, -.92, .92), ez = lz - clamp(lz, -2.28, 2.28), d = Math.hypot(ex, ez); if (d < .12) imp = Math.max(imp, car.collide(l.x, l.z, -(ex * chh + ez * sh) / (d || 1), -(-ex * sh + ez * chh) / (d || 1), .12 - d)); }
     details.hit(p, sh, chh, car.v, (x, y, z) => { car.v.multiplyScalar(.97); imp = Math.max(imp, .8); for (let i = 0; i < 9; i++) emit(x, y + .6, z, car.v.x * .7 + (Math.random() - .5) * 5, 2 + Math.random() * 3, car.v.z * .7 + (Math.random() - .5) * 5, .8, .10, .07, .20, .12, .06, 1, 9); audio.thump(2); });
     for (const a of ['x', 'z']) if (Math.abs(p[a]) > 2490) { p[a] = Math.sign(p[a]) * 2490; car.v[a] *= -.3; }
   }
-  const hit2 = {};
+  const hit2 = {}, hit3 = {};
 
   // ---------- humo, polvo y chispas ----------
   const PN = 160, pp = new Float32Array(PN * 3), pc = new Float32Array(PN * 4), ps = new Float32Array(PN), P = Array.from({ length: PN }, () => ({ l: 0, x: 0, y: -999, z: 0, vx: 0, vy: 0, vz: 0 })), pg = new THREE.BufferGeometry(); let pi = 0; pg.setAttribute('position', new THREE.BufferAttribute(pp, 3)); pg.setAttribute('aC', new THREE.BufferAttribute(pc, 4)); pg.setAttribute('aS', new THREE.BufferAttribute(ps, 1));
@@ -162,18 +168,24 @@ async function boot() {
       for (const v of views) if (!v.found && Math.hypot(v.x - car.pos.x, v.z - car.pos.z) < 9) { v.found = true; found.add(v.name); store.set('views', [...found]); setBeams(); const k = views.filter((q) => q.found).length; hud.toast(v.name, k === views.length ? '¡Has encontrado todos los miradores!' : `Mirador ${k} de ${views.length}, a ${Math.round(v.y + 900).toLocaleString('es-ES')} m`); }
     } else if (S.mode === 'menu') { S.kmh = 0; car.update(dt, { thr: 0, brk: 0, steer: 0, hand: true }); S.h = car.heading; }
     if (S.mode !== 'pause' && S.mode !== 'map') { v2.set(Math.sin(camera.rotation.y), 0, 0); camera.getWorldDirection(v2); traffic.update(dt, { x: car.pos.x, y: car.pos.y, z: car.pos.z, h: S.h, v: car.v, veh: car }, { x: camera.position.x, z: camera.position.z, fx: v2.x, fz: v2.z }, T); if (car.impact > 1.2 && drive) audio.thump(car.impact); if (traffic.horn && drive) audio.honk(Math.hypot(traffic.horn.x - car.pos.x, traffic.horn.z - car.pos.z), .3 + Math.random() * .5); particles(dt); }
-    v1.set(0, -car.cg, -car.s.zo).applyQuaternion(car.q).add(car.pos); bodyM.compose(v1, car.q, _one); car.wheels.forEach((w, i) => { const o = wheelsV[i]; o.y = w.y; o.steer = w.steer; o.spin = w.spin; }); model.set(0, bodyM, wheelsV); model.setLight(0, S.lights ? 1 : .2, car.brk > .05 || car.hand ? 1 : 0, 0, car.gear < 0 ? 1 : 0); model.flush(); cockpit.group.matrixAutoUpdate = false; cockpit.group.matrix.copy(bodyM); blob.matrixAutoUpdate = false; const w = car.wheels, gy = (w[0].h + w[1].h + w[2].h + w[3].h) / 4; blob.matrix.copy(bodyM).setPosition(v1.x, Math.min(v1.y, gy) + .03, v1.z); blob.material.opacity = .6 * (1 - clamp((v1.y - gy) * 1.2, 0, 1));
-    cam(dt); if (cockpit.group.visible) cockpit.update(dt, car, S.kmh, hud.map, S.h);
-    head.intensity = S.lights ? 3600 * Math.max(.2, G.uNight.value) : 0; head.visible = S.lights; head.position.set(0, .25, 2.3).applyQuaternion(car.q).add(car.pos); head.target.position.set(0, -.9, 24).applyQuaternion(car.q).add(car.pos); head.target.updateMatrixWorld();
+    v1.set(0, -car.cg, -car.s.zo).applyQuaternion(car.q).add(car.pos); bodyM.compose(v1, car.q, _one); car.wheels.forEach((w, i) => { const o = wheelsV[i]; o.y = w.y; o.steer = w.steer; o.spin = w.spin; }); model.set(0, bodyM, wheelsV); model.setLight(0, S.lights || S.tun ? 1 : .2, car.brk > .05 || car.hand ? 1 : 0, 0, car.gear < 0 ? 1 : 0); model.flush(); cockpit.group.matrixAutoUpdate = false; cockpit.group.matrix.copy(bodyM); blob.matrixAutoUpdate = false; const w = car.wheels, gy = (w[0].h + w[1].h + w[2].h + w[3].h) / 4; blob.matrix.copy(bodyM).setPosition(v1.x, Math.min(v1.y, gy) + .03, v1.z); blob.material.opacity = .6 * (1 - clamp((v1.y - gy) * 1.2, 0, 1));
+    gloom(dt); cam(dt); if (cockpit.group.visible) cockpit.update(dt, car, S.kmh, hud.map, S.h);
+    const beamOn = S.lights || !!S.tun; head.intensity = beamOn ? 3600 * Math.max(.2, G.uNight.value) : 0; head.visible = beamOn; head.position.set(0, .25, 2.3).applyQuaternion(car.q).add(car.pos); head.target.position.set(0, -.9, 24).applyQuaternion(car.q).add(car.pos); head.target.updateMatrixWorld();
     sky.update(v1.copy(car.pos).addScaledVector(v2.set(Math.sin(S.h), 0, Math.cos(S.h)), S.mode === 'menu' ? 0 : Q.shadowRange * .45)); terrain.update(camera.position, Q.detail); veg.update(camera.position); beam.visible = S.mode !== 'menu';
     for (const m of roadGroup.children) if (m.userData.far) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) < m.userData.far + s.radius; }
     grade.uniforms.blur.value = drive && Q.blur ? clamp((car.v.length() - 18) / 60, 0, 1) * .055 : 0; hud.update(dt, S);
     let nb = null, nd = 70; if (drive) for (const v of traffic.list) if (v.on) { const d = Math.hypot(v.x - car.pos.x, v.z - car.pos.z); if (d < nd) { nd = d; nb = v; } } if (nb) { const dx = nb.x - car.pos.x, dz = nb.z - car.pos.z, s = Math.sin(S.h), c = Math.cos(S.h); nb.lx = -(dx * c - dz * s); nb.lz = -(dx * s + dz * c); } audio.update(car, nb, S.cam === 3);
   }
-  const _one = new THREE.Vector3(1, 1, 1);
+  const _one = new THREE.Vector3(1, 1, 1), tz = {};
+  // Túneles: luz sobre el coche al pasar bajo cada luminaria y ojo que se acostumbra a la penumbra
+  function gloom(dt) {
+    inside(roads, car.pos.x, car.pos.z, car.pos.y, tz); const k = tz.k; G.uOpen.value = 1 - k; S.tun = k > .5 ? tz : null;
+    if (tz.tun) { const f = .5 + .5 * Math.cos((tz.s / GAP - .5) * Math.PI * 2), c = HUES[tz.tun.hue], a = k * (.35 + 1.5 * f * f); G.uLamp.value.setRGB(c[0] * a, c[1] * a, c[2] * a); } else G.uLamp.value.setRGB(0, 0, 0);
+    const want = lerp(1, [1.9, 1.7, 1.15][sky.night > .9 ? 2 : sky.night > .2 ? 1 : 0], k); S.eye = camInit || !S.eye ? want : lerp(S.eye, want, 1 - Math.exp(-dt * (want > S.eye ? 1.1 : 1.7))); grade.uniforms.ex.value = sky.exposure * S.eye;
+  }
   // Todo lo que se prepara justo antes de dibujar: sonda de reflejos, haces de luz y rayos de sol
   function effects() {
-    camera.updateMatrixWorld(); const px = renderer.domElement.height; air.update(camera, px); details.size(px / (2 * Math.tan(camera.fov * Math.PI / 360))); lights.update(bodyM, S.lights, cockpit.group.visible); shafts.aim(camera, sunC, sunK);
+    camera.updateMatrixWorld(); const px = renderer.domElement.height; air.update(camera, px); details.size(px / (2 * Math.tan(camera.fov * Math.PI / 360))); lights.update(bodyM, S.lights, cockpit.group.visible); shafts.aim(camera, sunC, sunK * G.uOpen.value); air.o.visible = G.uOpen.value > .4;
     const mine = model.group ? [model.group] : model.parts; probe.update(car.pos, [...mine, cockpit.group, blob, pts, beam, air.o, lights.car, ...veg.near.flat(), ...details.objects, ...(Q.probeEvery > 2 ? traffic.meshes : [])], fresh); fresh = false;
   }
   function frame(now) {

@@ -14,12 +14,12 @@ export class Cockpit {
     }
     b.box(1.16, .02, 1.3, 0, 1.385, -.28, 0x1c1c20, .95); b.box(1.12, .05, .06, 0, 1.36, .37, S, .9); b.box(.24, .07, .025, 0, 1.285, .40, 0x050506, .3); b.box(.22, .055, .004, 0, 1.285, .386, 0x8b98a4, .03, 1); b.box(.02, .06, .02, 0, 1.34, .41, S, .5);
     for (const s of [1, -1]) { b.box(.5, .14, .5, .37 * s, .45, -.12, 0x1a1a1d, .7); b.box(.5, .62, .14, .37 * s, .75, -.46, 0x1a1a1d, .7, 0, 0, -.22); }
-    const m = new THREE.Mesh(b.build(), vertexMat({ side: THREE.DoubleSide, envMapIntensity: .45 })); m.receiveShadow = true; g.add(m);
+    const m = new THREE.Mesh(b.build(), vertexMat({ car: true, side: THREE.DoubleSide, envMapIntensity: .45 })); m.receiveShadow = true; g.add(m);
     const cs = new THREE.Shape(); cs.moveTo(-.74, -.5); cs.lineTo(-.74, -.055); cs.quadraticCurveTo(0, .055, .74, -.055); cs.lineTo(.74, -.5); this.cowl = new THREE.Mesh(new THREE.ShapeGeometry(cs, 16), new THREE.MeshBasicMaterial({ color: 0x050506, side: THREE.DoubleSide })); this.cowl.position.set(0, .93, 1.0); g.add(this.cowl);   // base del parabrisas
     // volante
     const w = this.wheel = new THREE.Group(), wb = new GeoBuilder(); wb.add(new THREE.TorusGeometry(.178, .0155, 12, 48), null, 0x0d0d0f, .55); wb.add(new THREE.CylinderGeometry(.055, .062, .035, 20), M.clone().makeRotationX(Math.PI / 2), 0x121214, .6);
     for (const [a, l] of [[0, .15], [Math.PI, .15], [-Math.PI / 2, .15]]) wb.box(l, .03, .014, Math.cos(a) * .1, Math.sin(a) * .1, 0, 0x2b2d31, .35, .6, 0, 0, a); wb.box(.012, .035, .034, 0, .178, 0, 0xb01820, .5);
-    const wm = new THREE.Mesh(wb.build(), vertexMat({ envMapIntensity: .5 })); w.add(wm); const col = new THREE.Group(); col.position.set(.37, .815, .50); col.rotation.x = .38; col.add(w); g.add(col);
+    const wm = new THREE.Mesh(wb.build(), vertexMat({ car: true, envMapIntensity: .5 })); w.add(wm); const col = new THREE.Group(); col.position.set(.37, .815, .50); col.rotation.x = .38; col.add(w); g.add(col);
     // instrumentación y pantalla central
     this.tex = canvasTex(512, 256, () => {}); this.x = this.tex.image.getContext('2d'); const scr = new THREE.Mesh(new THREE.PlaneGeometry(.33, .15), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: true, fog: false })); scr.position.set(.37, .885, .625); scr.rotation.set(.3, Math.PI, 0, 'YXZ'); this.scr = scr; all.add(g, scr);
     this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); all.add(this.nav); all.visible = false; this.t = 0;

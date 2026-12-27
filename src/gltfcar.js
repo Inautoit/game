@@ -13,7 +13,7 @@ export class GltfCar {
     root.traverse((o) => { if (o.userData.steer) info = o.userData; if (o.isMesh && o.material.map) { maps[o.material.name] = o.material.map; o.material.map.anisotropy = 8; } });
     const M = this.mat = {
       paint: phys({ metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.15, side: THREE.DoubleSide }, 'gpaint'),
-      solid: vertexMat({ side: THREE.DoubleSide }), atlas: vertexMat({ map: maps.atlas || null, side: THREE.DoubleSide }), carbon: vertexMat({ map: maps.carbon || null, side: THREE.DoubleSide }),
+      solid: vertexMat({ car: true, side: THREE.DoubleSide }), atlas: vertexMat({ car: true, map: maps.atlas || null, side: THREE.DoubleSide }), carbon: vertexMat({ car: true, map: maps.carbon || null, side: THREE.DoubleSide }),
       glass: phys({ color: 0x050607, metalness: 0, roughness: .03, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }, 'gglass'),
       lens: phys({ color: 0x08090a, metalness: 0, roughness: .03, transparent: true, opacity: .22, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
       rlens: phys({ color: 0x5a0306, metalness: 0, roughness: .04, transparent: true, opacity: .28, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
