@@ -1,0 +1,39 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { patch, vertexMat } from './util.js';
+
+// Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py.
+// Ofrece las mismas funciones que VehicleModel, para una sola unidad.
+export class GltfCar {
+  static async load(file, scene) {
+    const g = await new GLTFLoader().loadAsync(new URL('../assets/car/' + file, import.meta.url).href); return new GltfCar(g.scene, scene);
+  }
+  constructor(root, scene) {
+    const maps = {}, phys = (o, k) => patch(new THREE.MeshPhysicalMaterial(o), k, {}); let info = null;
+    root.traverse((o) => { if (o.userData.steer) info = o.userData; if (o.isMesh && o.material.map) { maps[o.material.name] = o.material.map; o.material.map.anisotropy = 8; } });
+    const M = this.mat = {
+      paint: phys({ metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.15, side: THREE.DoubleSide }, 'gpaint'),
+      solid: vertexMat({ side: THREE.DoubleSide }), atlas: vertexMat({ map: maps.atlas, side: THREE.DoubleSide }), carbon: vertexMat({ map: maps.carbon, side: THREE.DoubleSide }),
+      glass: phys({ color: 0x050607, metalness: 0, roughness: .03, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }, 'gglass'),
+      lens: phys({ color: 0x08090a, metalness: 0, roughness: .03, transparent: true, opacity: .22, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
+      drl: new THREE.MeshStandardMaterial({ color: 0x999999, emissive: 0xdfeaff, roughness: .4 }), tail: new THREE.MeshStandardMaterial({ color: 0x500404, emissive: 0xff1206, roughness: .4 }), brake: new THREE.MeshStandardMaterial({ color: 0x500404, emissive: 0xff1a08, roughness: .4 }),
+    };
+    root.traverse((o) => {
+      if (!o.isMesh) return; const k = o.material.name; o.material = M[k]; if (o.geometry.attributes._rm) o.geometry.setAttribute('aRM', o.geometry.attributes._rm);
+      o.frustumCulled = false; o.receiveShadow = true; o.castShadow = k !== 'glass' && k !== 'lens'; if (k === 'glass') o.renderOrder = 3; if (k === 'lens') o.renderOrder = 2;
+    });
+    const N = (n) => root.getObjectByName(n), g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.add(N('body')); this.info = info;
+    this.steer = new THREE.Group(); const [x, y, z] = info.steerAxes.map((a) => new THREE.Vector3(...a)); this.steer.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); this.steer.position.set(...info.steer); this.rim = N('steer'); this.steer.add(this.rim); g.add(this.steer);
+    const W = { L: N('wheelL'), R: N('wheelR') }, C = { L: N('caliperL'), R: N('caliperR') };
+    this.wheels = [0, 1, 2, 3].map((i) => {                         // orden: delantera izq., delantera der., trasera izq., trasera der.
+      const s = i % 2 ? 'R' : 'L', hub = new THREE.Group(), roll = W[s].clone(); hub.rotation.order = 'YXZ'; hub.add(roll, C[s].clone()); hub.position.set((i % 2 ? -1 : 1) * info.track[i < 2 ? 0 : 1], info.R, i < 2 ? info.front : info.rear); g.add(hub); return { hub, roll };
+    });
+    scene.add(g);
+  }
+  setColor(i, c) { this.mat.paint.color.set(c); }
+  set(i, m, w) { this.group.matrix.copy(m); this.wheels.forEach((q, k) => { q.hub.position.y = this.info.R + (w[k].y || 0); q.hub.rotation.y = w[k].steer; q.roll.rotation.x = w[k].spin; }); this.rim.rotation.z = w[0].steer * 6.2; }
+  setLight(i, on, brake) { this.mat.drl.emissiveIntensity = on > .5 ? 5 : 2.2; this.mat.tail.emissiveIntensity = brake ? 5 : on > .5 ? 1.8 : .25; this.mat.brake.emissiveIntensity = brake ? 6 : on > .5 ? .5 : 0; }
+  inside(v) { this.mat.glass.opacity = v ? .1 : .62; }
+  show(v) { this.group.visible = v; }
+  flush() {}
+}

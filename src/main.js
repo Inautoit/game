@@ -11,6 +11,7 @@ import { Vegetation } from './vegetation.js';
 import { Sky, TIMES } from './sky.js';
 import { buildVillage } from './village.js';
 import { VehicleModel } from './carbody.js';
+import { GltfCar } from './gltfcar.js';
 import { Vehicle } from './vehicle.js';
 import { Traffic } from './traffic.js';
 import { CARS } from './cars.js';
@@ -67,11 +68,13 @@ async function boot() {
   let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio || 1, Q.px) * scale; renderer.setPixelRatio(p); renderer.setSize(w, h, false); comp.setPixelRatio(p); comp.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); grade.uniforms.asp.value = w / h; hud.fit(); }; addEventListener('resize', resize);
 
   // ---------- estado ----------
-  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('car')] ? store.get('car') : 'm2', color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0;
+  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('coche')] ? store.get('coche') : 'm4', color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0;
   const setTime = async (t) => { S.time = TIMES[t] ? t : 'day'; await sky.set(S.time); store.set('time', S.time); renderer.toneMappingExposure = 1; grade.uniforms.ex.value = sky.exposure; village.setNight(sky.night); S.lights = sky.night > .2; document.querySelectorAll('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === S.time)); };
   const setColor = (c) => { S.color = c; model.setColor(0, c); store.set('color.' + S.carId, c); document.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === c)); };
-  const setCar = (id) => {
-    const C = CARS[id]; S.carId = id; store.set('car', id); if (model) model.show(false); model = models[id] ??= new VehicleModel(C.model, 1, scene); model.show(true); cockpit.cowl.position.y = C.cowl; car.setSpec(C.phys); S.pipes = id === 'm2' ? [.405, .525, .262, -2.29] : [.43, .56, .32, -2.33];
+  let want = '';
+  const setCar = async (id) => {
+    const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } return setCar('m2'); } models[id].show(false); if (want !== id) return; }
+    S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); S.pipes = C.pipes;
     $('colors').innerHTML = C.colors.map(([c, n]) => `<button data-color="${c}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join(''); document.querySelectorAll('[data-color]').forEach((b) => { b.onclick = () => setColor(b.dataset.color); }); $('carsub').textContent = C.sub;
     document.querySelectorAll('[data-car]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.car === id)); setColor(store.get('color.' + id, C.color));
   };
@@ -80,19 +83,19 @@ async function boot() {
   const nearestRoad = (x, z) => { let b = 1e12, r = null; for (const e of roads.edges) for (let i = 0; i < e.n; i += 2) { const d = (e.x[i] - x) ** 2 + (e.z[i] - z) ** 2; if (d < b) { b = d; r = [e, e.s[i]]; } } return r; };
   const respawn = (x = car.pos.x, z = car.pos.z) => { const [e, s] = nearestRoad(x, z), o = roads.at(e, s, {}), dir = o.tx * Math.sin(car.heading) + o.tz * Math.cos(car.heading) >= 0 ? 1 : -1; for (const v of traffic.list) if (v.on && Math.hypot(v.x - o.x, v.z - o.z) < 14) { v.on = false; v.m.hide(v.i); } place(e, clamp(s, 16, e.len - 16), dir); S.wet = 0; };
   let camInit = true; if (qs.get('at')) { const [e, f, d] = qs.get('at').split(',').map(Number); place(roads.edges[e], roads.edges[e].len * f, d || 1); } else place(roads.edges[2], 150, 1);
-  await step('Encendiendo el sol', .94); setCar(S.carId); await setTime(S.time);
+  await step('Encendiendo el sol', .94); await setCar(S.carId); await setTime(S.time);
 
   // ---------- cámara ----------
   const cp = new THREE.Vector3(), ct = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), up = new THREE.Vector3(), M = new THREE.Matrix4(), UP = new THREE.Vector3(0, 1, 0); let ch = 0, fov = 58, roll = 0; const CAMS = ['Persecución', 'Lejana', 'Capó', 'Conductor'];
   function cam(dt) {
-    const sp = car.v.length(), L = input.look; up.set(0, 1, 0).applyQuaternion(car.q); let f = 58; cockpit.group.visible = S.mode === 'drive' && S.cam === 3;
+    const sp = car.v.length(), L = input.look; up.set(0, 1, 0).applyQuaternion(car.q); let f = 58; cockpit.group.visible = S.mode === 'drive' && S.cam === 3; model.inside?.(cockpit.group.visible);
     if (S.mode === 'menu') { const a = car.heading + .62 + Math.sin(T * .12) * .35, port = innerWidth < innerHeight, d = port ? 8.4 : 6.3; cp.set(car.pos.x + Math.sin(a) * d, 0, car.pos.z + Math.cos(a) * d); cp.y = Math.max(ground(cp.x, cp.z) + .75, car.pos.y + .35); camera.position.copy(cp); camera.up.copy(UP); camera.lookAt(car.pos.x, car.pos.y + .35, car.pos.z); camera.setViewOffset(innerWidth, innerHeight, port ? 0 : -innerWidth * .17, port ? innerHeight * .22 : 0, innerWidth, innerHeight); f = 40; }
     else if (S.cam < 2) {
       camera.clearViewOffset(); const vh = sp > 4 && car.speed > 0 ? Math.atan2(car.v.x, car.v.z) : car.speed < -2 && S.rev > .8 ? car.heading + Math.PI : car.heading, k = 1 - Math.exp(-dt * (4.2 + sp * .05)); S.rev = car.speed < -1 ? (S.rev || 0) + dt : 0; const tgt = car.heading + Math.atan2(Math.sin(vh - car.heading), Math.cos(vh - car.heading)) * .55; ch += Math.atan2(Math.sin(tgt - ch), Math.cos(tgt - ch)) * k; if (camInit) ch = car.heading;
       const far = S.cam === 1, d = (far ? 8.6 : 5.6) + sp * .014 - clamp(car.g.dot(v1.set(0, 0, 1).applyQuaternion(car.q)), -1, 1) * .0, hgt = far ? 2.7 : 1.62, a = ch + L.x + Math.PI, pit = L.y, slope = -v1.set(0, 0, 1).applyQuaternion(car.q).y * .75; cp.set(car.pos.x + Math.sin(a) * d * Math.cos(pit), car.pos.y + hgt + Math.sin(pit) * d + slope * d * Math.cos(L.x), car.pos.z + Math.cos(a) * d * Math.cos(pit)); const gy = ground(cp.x, cp.z) + .55; if (cp.y < gy) cp.y = gy;
       if (camInit) camera.position.copy(cp); else { camera.position.x = cp.x; camera.position.z = cp.z; camera.position.y = lerp(camera.position.y, cp.y, 1 - Math.exp(-dt * 12)); } ct.set(car.pos.x - Math.sin(a) * 2, car.pos.y + (far ? .8 : .72), car.pos.z - Math.cos(a) * 2); camera.up.copy(UP); camera.lookAt(ct); f = 56 + clamp(sp / 65, 0, 1) * 20;
     } else {
-      camera.clearViewOffset(); const inn = S.cam === 3; v1.set(inn ? .37 : 0, inn ? 1.15 - .5 : 1.12 - .5, (inn ? -.12 : 1.18) - car.s.zo).applyQuaternion(car.q).add(car.pos); camera.position.copy(v1); roll = lerp(roll, inn ? clamp(car.g.dot(v2.set(1, 0, 0).applyQuaternion(car.q)), -1, 1) * .02 : 0, 1 - Math.exp(-dt * 6)); const y = L.x + (inn ? car.steer * .45 : 0), p = -.055 - L.y * .8; v2.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).applyQuaternion(car.q).add(v1); camera.up.copy(up); camera.lookAt(v2); camera.rotateZ(roll); f = (inn ? 66 : 62) + clamp(sp / 65, 0, 1) * 10;
+      camera.clearViewOffset(); const inn = S.cam === 3; const eye = CARS[S.carId].eye; v1.set(inn ? eye[0] : 0, (inn ? eye[1] : 1.12) - .5, (inn ? eye[2] : 1.18) - car.s.zo).applyQuaternion(car.q).add(car.pos); camera.position.copy(v1); roll = lerp(roll, inn ? clamp(car.g.dot(v2.set(1, 0, 0).applyQuaternion(car.q)), -1, 1) * .02 : 0, 1 - Math.exp(-dt * 6)); const y = L.x + (inn ? car.steer * .45 : 0), p = -.055 - L.y * .8; v2.set(Math.sin(y) * Math.cos(p), Math.sin(p), Math.cos(y) * Math.cos(p)).applyQuaternion(car.q).add(v1); camera.up.copy(up); camera.lookAt(v2); camera.rotateZ(roll); f = (inn ? 66 : 62) + clamp(sp / 65, 0, 1) * 10;
     }
     if (sp > 25 && S.mode === 'drive') { const q = (sp - 25) * .00006; camera.rotateX((Math.random() - .5) * q); camera.rotateY((Math.random() - .5) * q); }
     if (innerWidth < innerHeight) f = Math.min(88, f * 1.28); fov = camInit ? f : lerp(fov, f, 1 - Math.exp(-dt * 4)); if (Math.abs(camera.fov - fov) > .01) { camera.fov = fov; camera.updateProjectionMatrix(); } camInit = false;

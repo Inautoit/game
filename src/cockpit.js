@@ -4,7 +4,7 @@ import { GeoBuilder, vertexMat, canvasTex } from './util.js';
 // Interior visible solo desde la cámara de conductor.
 export class Cockpit {
   constructor() {
-    const g = this.group = new THREE.Group(), b = new GeoBuilder(), D = 0x2a2c31, S = 0x17181b, M = new THREE.Matrix4();
+    const all = this.group = new THREE.Group(), g = this.proc = new THREE.Group(), b = new GeoBuilder(), D = 0x2a2c31, S = 0x17181b, M = new THREE.Matrix4();
     const sh = new THREE.Shape(); sh.moveTo(.62, .50); sh.lineTo(.60, .74); sh.quadraticCurveTo(.62, .83, .74, .852); sh.lineTo(1.24, .80); sh.lineTo(1.24, .5); const dash = new THREE.ExtrudeGeometry(sh, { depth: 1.42, bevelEnabled: false, curveSegments: 10 }); dash.applyMatrix4(M.clone().makeRotationY(-Math.PI / 2)); dash.translate(.71, 0, 0); b.add(dash, null, D, .82);
     const hood = new THREE.CylinderGeometry(.21, .21, .22, 24, 1, false, 0, Math.PI); hood.rotateZ(Math.PI / 2); hood.rotateX(-Math.PI / 2); b.add(hood, M.clone().makeScale(1, .75, 1).setPosition(.37, .82, .87), S, .7);
     b.box(1.4, .012, .012, 0, .735, .597, 0xa8adb3, .25, .9); b.box(.34, .02, .34, 0, .56, .42, S, .5); b.box(.26, .16, .9, 0, .47, .2, D, .7); b.box(.035, .13, .035, 0, .60, .28, 0x8d9298, .3, .9); b.add(new THREE.SphereGeometry(.032, 14, 10), M.clone().makeTranslation(0, .67, .28), S, .35);
@@ -21,8 +21,13 @@ export class Cockpit {
     for (const [a, l] of [[0, .15], [Math.PI, .15], [-Math.PI / 2, .15]]) wb.box(l, .03, .014, Math.cos(a) * .1, Math.sin(a) * .1, 0, 0x2b2d31, .35, .6, 0, 0, a); wb.box(.012, .035, .034, 0, .178, 0, 0xb01820, .5);
     const wm = new THREE.Mesh(wb.build(), vertexMat({ envMapIntensity: .5 })); w.add(wm); const col = new THREE.Group(); col.position.set(.37, .815, .50); col.rotation.x = .38; col.add(w); g.add(col);
     // instrumentación y pantalla central
-    this.tex = canvasTex(512, 256, () => {}); this.x = this.tex.image.getContext('2d'); const scr = new THREE.Mesh(new THREE.PlaneGeometry(.33, .15), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: true, fog: false })); scr.position.set(.37, .885, .625); scr.rotation.set(.3, Math.PI, 0, 'YXZ'); g.add(scr);
-    this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); g.add(this.nav); g.visible = false; this.t = 0;
+    this.tex = canvasTex(512, 256, () => {}); this.x = this.tex.image.getContext('2d'); const scr = new THREE.Mesh(new THREE.PlaneGeometry(.33, .15), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: true, fog: false })); scr.position.set(.37, .885, .625); scr.rotation.set(.3, Math.PI, 0, 'YXZ'); this.scr = scr; all.add(g, scr);
+    this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); all.add(this.nav); all.visible = false; this.t = 0;
+  }
+  // Los coches con interior propio solo usan de aquí las dos pantallas: [x, y, z, inclinación, giro, ancho, alto]
+  fit(C) {
+    this.proc.visible = !C.glb; if (C.cowl) this.cowl.position.y = C.cowl; const P = C.screens || [[.37, .885, .625, .3, 0, .33, .15], [0, .845, .58, .16, -.2, .27, .16]];
+    [this.scr, this.nav].forEach((m, i) => { const [x, y, z, rx, ry, w, h] = P[i], p = m.geometry.parameters; m.position.set(x, y, z); m.rotation.set(rx, Math.PI + ry, 0, 'YXZ'); m.scale.set(w / p.width, h / p.height, 1); });
   }
   update(dt, car, kmh, map, h) {
     this.wheel.rotation.z = car.steer * 6.2 * -1; if ((this.t += dt) < .06) return; this.t = 0; const x = this.x; x.fillStyle = '#06080b'; x.fillRect(0, 0, 512, 256); const r = Math.min(1, car.rpm / 7600), a0 = Math.PI * .8, a1 = Math.PI * 2.2;

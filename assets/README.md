@@ -50,6 +50,12 @@ en el código.
 - Rampas, conos, obstáculos
 - Otros vehículos (tráfico)
 
+## Coche (`car/`)
+
+`m4.glb` lo genera `tools/build-m4.py` a partir de [2021 BMW M4 Competition](https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645) de Ricy (@ngon_3d), descargado del repositorio público [bnbong/aMBiW](https://github.com/bnbong/aMBiW). Cambios: escala, piezas fundidas, materiales, texturas y matrícula.
+
+**Licencia por aclarar antes de publicar:** el archivo y ese repositorio indican CC BY 4.0, pero la página de Sketchfab muestra ahora CC BY-NC y el autor pide uso educativo. Hay que pedirle permiso antes de abrir el juego al público o ganar dinero con él.
+
 ## Sonido (`snd/`)
 
 `m2.wav` y `m2.json` los genera `tools/build-sounds.py` con grabaciones reales de [Freesound](https://freesound.org):
