@@ -19,6 +19,7 @@ h2 { font: 600 17px/1.2 var(--d); margin: 20px 0 8px; }
 #colors { display: flex; gap: 8px; flex-wrap: wrap; }
 #colors button { width: 44px; height: 44px; border-radius: 50%; background: var(--c); border: 2px solid rgba(255, 255, 255, .45); }
 #colors [aria-pressed=true] { border: 3px solid #fff; box-shadow: 0 0 0 3px var(--red); }
+.seg[hidden] { display: none; }
 .seg { display: flex; border-radius: 6px; overflow: hidden; width: max-content; max-width: 100%; background: rgba(255, 255, 255, .16); }
 .seg button { background: none; padding: 0 18px; min-height: 44px; font-weight: 500; }
 .seg [aria-pressed=true] { background: #fff; color: var(--ink); }

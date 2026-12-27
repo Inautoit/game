@@ -5,15 +5,16 @@ import { clamp, lerp } from './util.js';
 export class EngineSound {
   constructor(c, wav, info, out) {
     const pcm = new Int16Array(wav.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
-    this.c = c; this.pops = info.pop.map(cut); this.bangs = info.bang.map(cut); this.last = -1;
+    this.c = c; this.braps = (info.brap || []).map(cut); this.pops = info.pop.map(cut); this.bangs = info.bang.map(cut); this.last = -1;
     const F = (type, f, g = 0, q = .7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = g; b.Q.value = q; return b; };
     this.bus = c.createGain(); this.bus.gain.value = 1; this.low = F('lowshelf', 170, 5); this.lp = F('lowpass', 7000); const sh = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) cu[i] = Math.tanh((i / 512 - 1) * 1.7) / 1.1; sh.curve = cu; sh.oversample = '2x';
     this.bus.connect(sh).connect(this.low).connect(this.lp).connect(this.duck = c.createGain()).connect(out);
     // petardazos: directo más un rebote breve en la montaña
     this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.connect(this.popLp).connect(out); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.popLp.connect(dl).connect(df).connect(dg).connect(out); const d2 = c.createDelay(1), g2 = c.createGain(); d2.delayTime.value = .17; g2.gain.value = .5; dg.connect(d2).connect(g2).connect(out);
-    const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); return { r: e[2], s, g: g.gain, v: 0 }; };
+    const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop);
   }
+  stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
   // Pesos de los dos bucles vecinos, a potencia constante
   _mix(set, rpm, amp) { const n = set.length; let i = 0; while (i < n - 1 && rpm > set[i + 1].r) i++; const t = i === n - 1 ? 0 : clamp(Math.log(rpm / set[i].r) / Math.log(set[i + 1].r / set[i].r), 0, 1); set.forEach((l, k) => { l.v = amp * (k === i ? Math.cos(t * 1.5708) : k === i + 1 ? Math.sin(t * 1.5708) : 0); }); }
   update(car, inside, t = this.c.currentTime) {
@@ -25,8 +26,9 @@ export class EngineSound {
   }
   // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
   brap(p, t = this.c.currentTime) {
-    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + p.brap + .06, .035);
+    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? .1 : p.brap + .06, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
     const go = (b, r, g, at, len) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(this.pop); s.start(at); };
+    if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, .7 + 1.5 * k, t); return; }      // ráfaga grabada del propio coche
     for (let i = 0; i < n; i++) go(this.bangs[i % 3], 1.25 + Math.random() * .25 - i * .04, (.9 + .9 * k) * (1 - .35 * i / n) * (.85 + Math.random() * .3), t + i * sp, sp);
     const e = t + p.brap; go(this.bangs[Math.random() * 3 | 0], .74 + Math.random() * .08, 1.3 + 1.9 * k, e); go(this.bangs[3], .55 + Math.random() * .06, .7 + 1.4 * k, e); if (k > .7) go(this.pops[0], .9, .5 * k, e + .055 + Math.random() * .02);
   }
@@ -38,12 +40,19 @@ export class EngineSound {
 }
 
 export class Audio {
-  constructor() { this.on = true; const u = new URL('../assets/snd/', import.meta.url).href; this.data = Promise.all([fetch(u + 'm2.wav').then((r) => r.arrayBuffer()), fetch(u + 'm2.json').then((r) => r.json())]).catch((e) => { console.warn('Sin grabaciones de motor, se usa el sintetizado', e); return null; }); }
+  constructor() { this.on = true; this.base = new URL('../assets/snd/', import.meta.url).href; this.bank = {}; }
+  // Cada coche trae su grabación: <nombre>.wav y <nombre>.json
+  use(name) {
+    if (this.name === name) return; this.name = name;
+    const p = this.bank[name] ??= Promise.all([fetch(`${this.base}${name}.wav`).then((r) => r.arrayBuffer()), fetch(`${this.base}${name}.json`).then((r) => r.json())]).catch((e) => { console.warn('Sin grabaciones de motor, se usa el sintetizado', e); delete this.bank[name]; return null; });
+    p.then(() => this._engine());
+  }
+  async _engine() { if (!this.c || !this.name || this.playing === this.name) return; const n = this.name, d = await this.bank[n]; if (n !== this.name || this.playing === n) return; this.eng?.stop(); this.eng = d ? new EngineSound(this.c, d[0], d[1], this.out) : null; this.playing = d ? n : ''; }
   fire(p) { if (this.c && this.eng) this.eng.fire(p); }
   start() {
     if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), out = this.out = c.createGain(); out.gain.value = this.on ? .8 : 0;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; const lim = c.createWaveShaper(), lc = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, a = Math.abs(x); lc[i] = Math.sign(x) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); } lim.curve = lc; out.connect(comp).connect(lim).connect(c.destination);   // el limitador evita que los estallidos saturen
-    this.data.then((d) => { if (d) this.eng = new EngineSound(c, d[0], d[1], out); });
+    this._engine();
     const sr = c.sampleRate, rpm0 = 3000, cyc = 120 / rpm0, N = 12, len = Math.round(cyc * N * sr), mk = (bright) => { const b = c.createBuffer(1, len, sr), d = b.getChannelData(0), var6 = [1, .86, .97, .82, 1.04, .9]; for (let k = 0; k < N * 6; k++) { const t0 = k / 6 * cyc * sr, a = var6[k % 6] * (.93 + Math.random() * .14); for (let i = 0; i < sr * .05; i++) { const t = i / sr, s = a * (Math.sin(t * 6.283 * 92) * Math.exp(-t * 62) + .55 * Math.sin(t * 6.283 * 205 + .6) * Math.exp(-t * 95) + bright * .5 * Math.sin(t * 6.283 * 540) * Math.exp(-t * 190) + bright * .35 * (Math.random() * 2 - 1) * Math.exp(-t * 260)); d[Math.round(t0 + i) % len] += s * .4; } } return b; };
     const loop = (b, dest, g = 0) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const n = c.createGain(); n.gain.value = g; s.connect(n).connect(dest); s.start(); return { s, g: n.gain }; };
     this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 900; const sh = c.createWaveShaper(), cu = new Float32Array(512); for (let i = 0; i < 512; i++) cu[i] = Math.tanh((i / 256 - 1) * 2.2); sh.curve = cu; this.lp.connect(sh).connect(out); this.e1 = loop(mk(.15), this.lp); this.e2 = loop(mk(1), this.lp);

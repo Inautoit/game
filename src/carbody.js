@@ -20,12 +20,6 @@ const smin = (a, b, k) => -smax(-a, -b, k);
 // ---------- tipos de vehículo ----------
 const base = { crown: .05, noseV: .34, noseY: .52, noseP: .2, tailV: .2, tailY: .78, tailP: .13, bottom: .19, tumble: .36, kS: .09, kE: .16, kR: .11, mid: .58, wR: .335, wW: .235, arch: .385, glassTop: .055, crease: 1 };
 export const TYPES = {
-  sport: { ...base, name: 'sport', L: 4.62, track: 1.6, zf: 1.42, zr: -1.4, res: .028,
-    top: [[-2.31, .93], [-1.95, .985], [-1.4, .985], [-.5, .925], [.6, .915], [1.05, .905], [1.55, .85], [2.0, .745], [2.31, .62]],
-    W: [[-2.31, .80], [-1.7, .925], [-1.2, .93], [-.4, .895], [.6, .895], [1.3, .925], [1.8, .905], [2.31, .79]],
-    roof: [[-2.2, .84], [-1.75, 1.03], [-1.15, 1.25], [-.55, 1.375], [-.05, 1.41], [.3, 1.38], [.75, 1.16], [1.2, .92], [1.5, .74]],
-    Wg: [[-2, .62], [-1.2, .725], [-.2, .775], [.7, .765], [1.3, .70]], wR: .345, wW: .255, arch: .392, bottom: .165,
-    zH: .34, zRh: -.72, zB: -.28, zC: -1.32, cS: .55, doors: [.92, -.3, 9], hood: [1.14, .62], trunk: -1.72, hl: [.635, .652, .2, .052, .16], gr: [.40, .42, .085, .05], in: [.70, .37, .115, .075], tl: [.56, .80, .30, .043], bar: 1, black: .30, darkRoof: 1, twin: 1 },
   sedan: { ...base, name: 'sedan', L: 4.7, track: 1.56, zf: 1.4, zr: -1.4, res: .06,
     top: [[-2.35, .98], [-2, 1.03], [-1.3, 1.01], [.6, .95], [1.1, .94], [1.7, .86], [2.1, .77], [2.35, .66]], W: [[-2.35, .77], [-1.6, .895], [0, .895], [1.4, .9], [2.0, .86], [2.35, .74]],
     roof: [[-2, .92], [-1.6, 1.1], [-1.05, 1.33], [-.5, 1.44], [0, 1.465], [.35, 1.43], [.85, 1.2], [1.3, .96], [1.6, .78]], Wg: [[-2, .62], [-1, .73], [0, .765], [.8, .755], [1.3, .7]],
@@ -220,10 +214,10 @@ function trims(s) {
 // Un tipo de vehículo listo para dibujar `count` unidades
 export class VehicleModel {
   constructor(type, count, scene, scale = 1) {
-    const s = this.spec = { ...TYPES[type] }; if (scale > 1 && type !== 'sport') s.res *= scale; this.count = count;
+    const s = this.spec = { ...TYPES[type] }; if (scale > 1) s.res *= scale; this.count = count;
     const g = meshBody(s); this.light = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); this.light.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iLight', this.light);
     this.body = new THREE.InstancedMesh(g, bodyMat(s), count); this.trim = new THREE.InstancedMesh(trims(s), VehicleModel.trimMat ??= vertexMat({ side: THREE.DoubleSide }), count);
-    this.wheel = new THREE.InstancedMesh(makeWheel(s.wR, s.wW, !!s.twin, type === 'sport' ? 56 : 26), VehicleModel.wheelMat ??= vertexMat({}), count * 4);
+    this.wheel = new THREE.InstancedMesh(makeWheel(s.wR, s.wW, !!s.twin, 26), VehicleModel.wheelMat ??= vertexMat({}), count * 4);
     this.parts = [this.body, this.trim, this.wheel];
     for (const m of this.parts) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.wheelPos = [[1, s.zf], [-1, s.zf], [1, s.zr], [-1, s.zr]].map(([g2, z]) => new THREE.Vector3(g2 * s.track / 2, s.wR, z));

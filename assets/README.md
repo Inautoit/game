@@ -58,7 +58,9 @@ en el código.
 
 ## Sonido (`snd/`)
 
-`m2.wav` y `m2.json` los genera `tools/build-sounds.py` con grabaciones reales de [Freesound](https://freesound.org):
+Cada coche tiene su banco, hecho con grabaciones reales de [Freesound](https://freesound.org).
+
+### BMW M4: `m4.wav`, `tools/build-sound-m4.py`
 
 | Uso | Grabación | Autor | Licencia |
 |---|---|---|---|
@@ -67,4 +69,8 @@ en el código.
 | Petardazos | [Audi R8 Idling Reving Backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | CC BY |
 | Golpes de escape | [car pass by, afterfire crackle-tune](https://freesound.org/people/klankbeeld/sounds/873008/) | klankbeeld | CC BY 4.0 |
 
-Se han recortado, afinado y mezclado. Los archivos se llaman `m2` por el primer coche que los usó. «BMW» y «M4» son marcas de BMW AG, sin relación con este proyecto.
+### Volkswagen Golf R: `golf.wav`, `tools/build-sound-golf.py`
+
+Todo, incluidas las ráfagas del cambio DSG, sale de [VW Golf R (Zoom H1, OST Lav)](https://freesound.org/people/EverydaySounds/sounds/268622/) de EverydaySounds, CC0: una vuelta a Kyalami con el micro junto al escape.
+
+Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin relación con este proyecto.

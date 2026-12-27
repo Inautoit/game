@@ -31,7 +31,7 @@ Abre <http://localhost:8000>. Parámetros útiles: `?q=low|medium|high`, `?t=day
 src/main.js        arranque, cámaras, choques, bucle e interfaz
 src/vehicle.js     física: suspensión, neumáticos, motor, cambio, ABS/TC/ESC
 src/carbody.js     carrocerías procedurales del jugador y del tráfico
-src/cars.js        coches del jugador: mecánica y colores (BMW M4 y Deportivo)
+src/cars.js        coches del jugador: mecánica y colores 
 src/gltfcar.js     coche del jugador a partir de un modelo GLB (BMW M4)
 src/exhaust.js     petardazos: cuándo suenan y con qué fuerza
 src/audio.js       motor con grabaciones reales y resto de sonidos
@@ -45,9 +45,9 @@ src/grade.js       acabado final: ACES, contraste, tonos y viñeta
 src/village.js  src/sky.js  src/cockpit.js  src/hud.js  src/input.js
 tools/build-map.mjs         genera assets/map (relieve, erosión y carreteras)
 tools/prepare_textures.py   genera assets/tex
-tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs m4|sport
+tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs m4
 tools/build-m4.py           aligera el modelo original del M4 y escribe assets/car/m4.glb
-tools/build-sounds.py       genera assets/snd
+tools/build-sound-*.py       genera assets/snd
 ```
 
 `src/car.js` y `src/world.js` son del prototipo de ciudad anterior y ya no se usan.

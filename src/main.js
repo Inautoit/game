@@ -15,12 +15,13 @@ import { VehicleModel } from './carbody.js';
 import { GltfCar } from './gltfcar.js';
 import { Vehicle } from './vehicle.js';
 import { Traffic } from './traffic.js';
-import { CARS } from './cars.js';
+import { CARS as ALL } from './cars.js';
 import { Exhaust } from './exhaust.js';
 import { Cockpit } from './cockpit.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
+const CARS = Object.fromEntries(Object.entries(ALL).filter(([, c]) => !c.off));
 
 const $ = (i) => document.getElementById(i), store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('od.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('od.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } } };
 const qs = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
@@ -64,17 +65,17 @@ async function boot() {
   let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio || 1, Q.px) * scale; renderer.setPixelRatio(p); renderer.setSize(w, h, false); comp.setPixelRatio(p); comp.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); grade.uniforms.asp.value = w / h; hud.fit(); }; addEventListener('resize', resize);
 
   // ---------- estado ----------
-  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('coche')] ? store.get('coche') : 'm4', color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0, sunK = 1, fresh = true; const sunC = new THREE.Color();
+  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('coche')] ? store.get('coche') : Object.keys(CARS)[0], color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0, sunK = 1, fresh = true; const sunC = new THREE.Color();
   const setTime = async (t) => { S.time = TIMES[t] ? t : 'day'; await sky.set(S.time); store.set('time', S.time); renderer.toneMappingExposure = 1; grade.uniforms.ex.value = sky.exposure; village.setNight(sky.night); bloom.strength = [.2, .3, .36][sky.night > .9 ? 2 : sky.night > .2 ? 1 : 0]; bloom.threshold = sky.night > .9 ? 1.0 : 1.1; sunC.set(sky.T.fogSun); sunK = sky.night > .9 ? .12 : sky.night > .2 ? .42 : .3; fresh = true; S.lights = sky.night > .2; document.querySelectorAll('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === S.time)); };
   const setColor = (c) => { S.color = c; model.setColor(0, c); store.set('color.' + S.carId, c); document.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === c)); };
   let want = '';
   const setCar = async (id) => {
-    const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } return setCar('sport'); } models[id].show(false); if (want !== id) return; }
-    S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); S.pipes = C.pipes;
+    const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } C.glb = ''; C.model = 'sedan'; return setCar(id); } models[id].show(false); if (want !== id) return; }
+    S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); audio.use(C.snd); S.pipes = C.pipes;
     $('colors').innerHTML = C.colors.map(([c, n]) => `<button data-color="${c}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join(''); document.querySelectorAll('[data-color]').forEach((b) => { b.onclick = () => setColor(b.dataset.color); }); $('carsub').textContent = C.sub;
     document.querySelectorAll('[data-car]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.car === id)); setColor(store.get('color.' + id, C.color));
   };
-  $('cars').innerHTML = Object.entries(CARS).map(([k, c]) => `<button data-car="${k}">${c.name}</button>`).join(''); document.querySelectorAll('[data-car]').forEach((b) => { b.onclick = () => setCar(b.dataset.car); });
+  $('cars').innerHTML = Object.entries(CARS).map(([k, c]) => `<button data-car="${k}">${c.name}</button>`).join(''); $('cars').hidden = Object.keys(CARS).length < 2; document.querySelectorAll('[data-car]').forEach((b) => { b.onclick = () => setCar(b.dataset.car); });
   const place = (e, s, dir = 1) => { const o = roads.at(e, s, {}); car.reset(o.x - o.tz * LANE * dir, o.z + o.tx * LANE * dir, Math.atan2(o.tx * dir, o.tz * dir)); camInit = true; };
   const nearestRoad = (x, z) => { let b = 1e12, r = null; for (const e of roads.edges) for (let i = 0; i < e.n; i += 2) { const d = (e.x[i] - x) ** 2 + (e.z[i] - z) ** 2; if (d < b) { b = d; r = [e, e.s[i]]; } } return r; };
   const respawn = (x = car.pos.x, z = car.pos.z) => { const [e, s] = nearestRoad(x, z), o = roads.at(e, s, {}), dir = o.tx * Math.sin(car.heading) + o.tz * Math.cos(car.heading) >= 0 ? 1 : -1; for (const v of traffic.list) if (v.on && Math.hypot(v.x - o.x, v.z - o.z) < 14) { v.on = false; v.m.hide(v.i); } place(e, clamp(s, 16, e.len - 16), dir); S.wet = 0; };
