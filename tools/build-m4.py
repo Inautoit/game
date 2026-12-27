@@ -99,7 +99,9 @@ def put(a, ct, ty, norm=False, idx=False, mm=False):
     if norm: d['normalized'] = True
     if mm: d['min'] = a.min(0).tolist(); d['max'] = a.max(0).tolist()
     G2['accessors'].append(d); return len(G2['accessors']) - 1
-for im in (atlas, carbon): G2['images'].append({'bufferView': view(jpg(im)), 'mimeType': 'image/jpeg'}); G2['textures'].append({'source': len(G2['images']) - 1, 'sampler': 0})
+os.makedirs(os.path.dirname(OUT), exist_ok=True)
+for im, name in ((atlas, 'm4_atlas.jpg'), (carbon, 'm4_carbon.jpg')):   # sueltas: las incrustadas necesitan URL blob:, que algunas páginas bloquean
+    open(os.path.join(os.path.dirname(OUT), name), 'wb').write(jpg(im)); G2['images'].append({'uri': name}); G2['textures'].append({'source': len(G2['images']) - 1, 'sampler': 0})
 mats = {}; nodes = {}; tris = verts = 0
 place = {'wheelL': [hubL[0], R, hubL[2]], 'wheelR': [hubR[0], R, hubR[2]], 'steer': sc.tolist()}
 for (grp, c), q in sorted(groups.items()):
