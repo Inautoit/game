@@ -56,3 +56,13 @@ tools/build-sound-*.py       genera assets/snd
 
 Texturas y cielos de [Poly Haven](https://polyhaven.com) (CC0). Three.js, licencia MIT.
 Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY), Andreabarata y EverydaySounds (CC0). Detalle en [`assets/README.md`](assets/README.md).
+
+## Cloudflare
+
+Versión de prueba privada en Workers: `cloudflare/worker.js` pide un código y sin él no sirve ningún archivo. El código es el secreto `CODE` del Worker y no se guarda en el repositorio.
+
+```
+node cloudflare/build.mjs
+npx wrangler deploy -c cloudflare/wrangler.jsonc
+npx wrangler secret put CODE -c cloudflare/wrangler.jsonc
+```
