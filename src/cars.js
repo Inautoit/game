@@ -8,7 +8,7 @@ export const CARS = {
       torque: [[0, 160], [1000, 320], [1900, 500], [2750, 650], [5500, 650], [6250, 573], [7000, 490], [7250, 420], [7500, 0]] },
   },
   golf: {
-    name: 'VW Golf R', sub: 'Golf R: 2.0 turbo, 310 CV, 4Motion y cambio DSG', glb: 'golf.glb', snd: 'golf', pops: 2.9, color: '#1257c4', eye: [.35, 1.17, -.07], pipes: [.5, .65, .27, -2.1],
+    name: 'VW Golf R', sub: 'Golf R: 2.0 turbo, 310 CV, 4Motion y cambio DSG', glb: 'golf.glb', snd: 'golf', pops: 2.4, color: '#1257c4', eye: [.35, 1.17, -.07], pipes: [.5, .65, .27, -2.1],
     screens: [[.352, .888, .575, -.125, 0, .28, .104], [-.013, .8115, .4465, -.417, -.135, .236, .126]],
     colors: [['#1257c4', 'Azul Lapiz'], ['#eceeed', 'Blanco Puro'], ['#0b0c0f', 'Negro Perla'], ['#6b7075', 'Gris Indio'], ['#a50f16', 'Rojo Tornado'], ['#b9bdc0', 'Plata Reflex']],
     phys: { crackle: 1.7, m: 1510, I: [2250, 2450, 560], R: .3204, zf: 1.17, zr: -1.4627, xw: .779, zo: .0937, gears: [3.45, 2.19, 1.45, 1.08, .86, .7, .575], final: 4.2, rev: -3.6, idle: 800, red: 6800, up: 6600, front: .5, eff: .9, shiftT: .09, drag: .43, tc: .13, tcK: 3, grip: 1.03, gx: 1, vmax: 69.6, brake: [3000, 1500],
