@@ -20,6 +20,13 @@ export const CARS = {
     phys: { crackle: 0, m: 2020, I: [3500, 3850, 820], R: .36, zf: 1.35, zr: -1.6, xw: .787, zo: .186, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], final: 2.7, rev: -3.3, idle: 780, red: 6200, up: 6000, front: 0, eff: .9, shiftT: .4, glide: .5, drag: .5, tc: .13, tcK: 3, grip: 1.07, gx: 2.05, vmax: 88.9, brake: [4100, 2100],
       torque: [[0, 200], [1000, 480], [2000, 690], [3000, 800], [4800, 881], [5500, 860], [6000, 840], [6400, 760], [6700, 0]] },
   },
+  gt3rs: {
+    name: 'Porsche GT3 RS', sub: '911 GT3 RS: bóxer 4.0 atmosférico, 500 CV a 8250 rpm, motor detrás y cambio PDK', glb: 'gt3rs.glb', snd: 'gt3rs', vol: 1.36, color: '#e2560a', eye: [.335, 1.07, -.17], pipes: [.05, .12, .3, -2.25],
+    screens: [[.335, .838, .462, .3, 0, .25, .115], [0, .727, .392, .3, 0, .155, .088]],
+    colors: [['#e2560a', 'Naranja Lava'], ['#eceeec', 'Blanco'], ['#4d1a78', 'Ultravioleta'], ['#5cb816', 'Verde Lagarto'], ['#0d4fb0', 'Azul Zafiro'], ['#c0101a', 'Rojo Guardia'], ['#0b0c0e', 'Negro'], ['#8d9398', 'Plata GT']],
+    phys: { crackle: 0, m: 1500, I: [2150, 2350, 560], R: .3461, zf: 1.42, zr: -1.03, xw: .768, zo: -.179, gears: [3.75, 2.38, 1.72, 1.34, 1.11, .96, .84], final: 4.19, rev: -3.42, idle: 700, red: 8800, up: 8600, front: 0, eff: .93, shiftT: .06, lc: 3500, drag: .42, tc: .13, tcK: 3, grip: 1.12, gx: 1.5, vmax: 86.1, brake: [3500, 2400],
+      torque: [[0, 120], [1000, 230], [2500, 340], [4000, 400], [5000, 430], [6250, 460], [7500, 440], [8250, 425], [8800, 380], [9100, 0]] },
+  },
 };
 // Siguiente coche: pasa a CARS cuando esté su modelo (assets/car/i30n.glb). Ejes, ojo, escapes y colores se ajustan con él.
 export const NEXT = {

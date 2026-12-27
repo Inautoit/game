@@ -26,14 +26,15 @@ export class GltfCar {
     });
     const N = (n) => root.getObjectByName(n), g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.add(N('body')); this.info = info; this.cabin = N('cabin'); if (this.cabin) g.add(this.cabin);                   // interior sencillo, solo para verlo desde fuera
     this.steer = new THREE.Group(); const [x, y, z] = info.steerAxes.map((a) => new THREE.Vector3(...a)); this.steer.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); this.steer.position.set(...info.steer); this.rim = N('steer'); this.steer.add(this.rim); g.add(this.steer);
-    const W = { L: N('wheelL'), R: N('wheelR') }, C = { L: N('caliperL'), R: N('caliperR') };
+    const P = (n, i) => (i > 1 && N(n + 'r')) || N(n);                 // traseras propias, si el modelo las trae
     this.wheels = [0, 1, 2, 3].map((i) => {                         // orden: delantera izq., delantera der., trasera izq., trasera der.
-      const s = i % 2 ? 'R' : 'L', hub = new THREE.Group(), roll = W[s].clone(); hub.rotation.order = 'YXZ'; hub.add(roll, C[s].clone()); hub.position.set((i % 2 ? -1 : 1) * info.track[i < 2 ? 0 : 1], info.R, i < 2 ? info.front : info.rear); g.add(hub); return { hub, roll };
+      const s = i % 2 ? 'R' : 'L', hub = new THREE.Group(), roll = P('wheel' + s, i).clone(); hub.rotation.order = 'YXZ'; hub.add(roll, P('caliper' + s, i).clone()); hub.position.set((i % 2 ? -1 : 1) * info.track[i < 2 ? 0 : 1], this.y0(i), i < 2 ? info.front : info.rear); g.add(hub); return { hub, roll };
     });
     scene.add(g);
   }
+  y0(i) { return i > 1 && this.info.Rr || this.info.R; }           // altura del eje
   setColor(i, c) { this.mat.paint.color.set(c); }
-  set(i, m, w) { this.group.matrix.copy(m); this.wheels.forEach((q, k) => { q.hub.position.y = this.info.R + (w[k].y || 0); q.hub.rotation.y = w[k].steer; q.roll.rotation.x = w[k].spin; }); this.rim.rotation.z = w[0].steer * 6.2; }
+  set(i, m, w) { this.group.matrix.copy(m); this.wheels.forEach((q, k) => { q.hub.position.y = this.y0(k) + (w[k].y || 0); q.hub.rotation.y = w[k].steer; q.roll.rotation.x = w[k].spin; }); this.rim.rotation.z = w[0].steer * 6.2; }
   setLight(i, on, brake) { this.mat.drl.emissiveIntensity = on > .5 ? 5 : 2.2; this.mat.tail.emissiveIntensity = brake ? 5 : on > .5 ? 1.8 : .25; this.mat.brake.emissiveIntensity = brake ? 6 : on > .5 ? .5 : 0; }
   inside(v) { this.mat.glass.opacity = v ? .1 : .62; if (!this.cabin || v === this.in) return; this.in = v; this.cabin.visible = this.steer.visible = !v; this.mat.paint.side = v ? THREE.FrontSide : THREE.DoubleSide; this.mat.paint.needsUpdate = true; }     // dentro, la chapa no se ve del revés
   show(v) { this.group.visible = v; }

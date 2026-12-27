@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { clamp, lerp } from './util.js';
 
 const V = () => new THREE.Vector3();
-// Mecánica por defecto; cada coche de cars.js cambia lo que necesita. glide: automático de convertidor, que cambia sin soltar esa parte del par y deja resbalar las vueltas. front: parte del par al eje delantero.
-const SPEC = { m: 1550, I: [2450, 2750, 620], R: .345, zf: 1.42, zr: -1.4, xw: .8, zo: 0, gears: [3.6, 2.25, 1.58, 1.19, .94, .76], final: 3.7, rev: -3.4, idle: 850, red: 7000, up: 6700, front: .35, eff: .9, shiftT: .16, drag: .52, tc: .12, tcK: 3, grip: 1, gx: 1, gf: 1, glide: 0, vmax: 90, brake: [2900, 1500],
+// Mecánica por defecto; cada coche de cars.js cambia lo que necesita. glide: automático de convertidor, que cambia sin soltar esa parte del par y deja resbalar las vueltas. lc: vueltas que sube al salir a fondo. front: parte del par al eje delantero.
+const SPEC = { m: 1550, I: [2450, 2750, 620], R: .345, zf: 1.42, zr: -1.4, xw: .8, zo: 0, gears: [3.6, 2.25, 1.58, 1.19, .94, .76], final: 3.7, rev: -3.4, idle: 850, red: 7000, up: 6700, front: .35, eff: .9, shiftT: .16, drag: .52, tc: .12, tcK: 3, grip: 1, gx: 1, gf: 1, glide: 0, lc: 1700, vmax: 90, brake: [2900, 1500],
   torque: [[0, 150], [1000, 290], [1800, 450], [2600, 500], [5200, 500], [6200, 450], [7000, 370], [7600, 0]] };
 const torqueAt = (TORQUE, r) => { for (let i = 1; i < TORQUE.length; i++) if (r < TORQUE[i][0]) { const [a, b] = TORQUE[i - 1], [c, d] = TORQUE[i]; return lerp(b, d, (r - a) / (c - a)); } return 0; };
 const SURF = [{ mu: 1.02, rr: .012 }, { mu: .72, rr: .035 }, { mu: .58, rr: .07 }];   // asfalto, grava, campo
@@ -77,7 +77,7 @@ export class Vehicle {
     const sp = this.v.length(); F.addScaledVector(this.v, -S.drag * sp); const down = .55 * sp * sp; F.addScaledVector(u, -down);
     // motor
     const ratio = (this.gear > 0 ? S.gears[this.gear - 1] : S.rev) * S.final, drv = (W[0].om + W[1].om) * .5 * S.front + (W[2].om + W[3].om) * .5 * (1 - S.front), wr = drv * ratio * 9.549;
-    const launch = this.thr > .05 ? 1300 + 1700 * this.thr : IDLE, tr = clamp(Math.max(wr, launch), IDLE, S.red + 400); const gl = this.shift ? 1 - this.shift / this.shLen : 1; if (S.glide && gl < 1) this.rpm = lerp(this.from, tr, gl * gl * (3 - 2 * gl)); else this.rpm += (tr - this.rpm) * Math.min(1, h * (this.shift ? 10 : 22));
+    const launch = this.thr > .05 ? 1300 + (this.gear === 1 ? S.lc : 1700) * this.thr : IDLE, tr = clamp(Math.max(wr, launch), IDLE, S.red + 400); const gl = this.shift ? 1 - this.shift / this.shLen : 1; if (S.glide && gl < 1) this.rpm = lerp(this.from, tr, gl * gl * (3 - 2 * gl)); else this.rpm += (tr - this.rpm) * Math.min(1, h * (this.shift ? 10 : 22));
     let te = (this.shift ? S.glide || 0 : 1) * torqueAt(S.torque, this.rpm) * this.thr; if (wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
     const spin = Math.max(W[2].slip, W[3].slip, S.front ? W[0].slip : 0, S.front ? W[1].slip : 0); this.tcs = false; if (this.assist && this.thr > .1 && spin > S.tc && !this.hand) { te *= clamp(1 - (spin - S.tc) * S.tcK, .10, 1); this.tcs = true; }
     if (sp > S.vmax) te = Math.min(te, 0);
