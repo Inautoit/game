@@ -3,7 +3,7 @@ import { clamp, lerp } from './util.js';
 
 const V = () => new THREE.Vector3();
 // Mecánica por defecto; cada coche de cars.js cambia lo que necesita. front: parte del par al eje delantero.
-const SPEC = { m: 1550, I: [2450, 2750, 620], R: .345, zf: 1.42, zr: -1.4, xw: .8, zo: 0, gears: [3.6, 2.25, 1.58, 1.19, .94, .76], final: 3.7, rev: -3.4, idle: 850, red: 7000, up: 6700, front: .35, eff: .9, shiftT: .16, drag: .52, tc: .12, tcK: 3, grip: 1, gx: 1, vmax: 90, brake: [2900, 1500],
+const SPEC = { m: 1550, I: [2450, 2750, 620], R: .345, zf: 1.42, zr: -1.4, xw: .8, zo: 0, gears: [3.6, 2.25, 1.58, 1.19, .94, .76], final: 3.7, rev: -3.4, idle: 850, red: 7000, up: 6700, front: .35, eff: .9, shiftT: .16, drag: .52, tc: .12, tcK: 3, grip: 1, gx: 1, gf: 1, vmax: 90, brake: [2900, 1500],
   torque: [[0, 150], [1000, 290], [1800, 450], [2600, 500], [5200, 500], [6200, 450], [7000, 370], [7600, 0]] };
 const torqueAt = (TORQUE, r) => { for (let i = 1; i < TORQUE.length; i++) if (r < TORQUE[i][0]) { const [a, b] = TORQUE[i - 1], [c, d] = TORQUE[i]; return lerp(b, d, (r - a) / (c - a)); } return 0; };
 const SURF = [{ mu: 1.02, rr: .012 }, { mu: .72, rr: .035 }, { mu: .58, rr: .07 }];   // asfalto, grava, campo
@@ -96,7 +96,7 @@ export class Vehicle {
         const lf = _.l.set(1, 0, 0).applyQuaternion(this.q), dir = _.c.set(fwd.x * cs + lf.x * sn, fwd.y * cs + lf.y * sn, fwd.z * cs + lf.z * sn); dir.addScaledVector(w.n, -dir.dot(w.n)).normalize();
         const lat = lf.crossVectors(w.n, dir), vx = vel.dot(dir), vy = vel.dot(lat), ref = Math.max(Math.abs(vx), 3.2), s = SURF[w.kind];
         const sx = (w.om * this.R - vx) / ref, sy = -vy / ref, rx = sx / .085, ry = sy / .115, rho = Math.hypot(rx, ry), mu = s.mu * (1.08 - .08 * N / 4000) * (this.hand && !w.front ? .82 : w.front ? 1 : S.grip);
-        const curve = rho < 1 ? rho * (1.5 - .5 * rho * rho) : Math.max(.80, 1 - (rho - 1) * .035), f = mu * N * curve / Math.max(rho, 1e-4); Fx = f * rx * (tq > 0 && !w.front ? S.gx : 1); const Fy = f * ry; w.slip = Math.abs(sx); w.rho = rho; w.vs = Math.hypot(w.om * this.R - vx, vy);
+        const curve = rho < 1 ? rho * (1.5 - .5 * rho * rho) : Math.max(.80, 1 - (rho - 1) * .035), f = mu * N * curve / Math.max(rho, 1e-4); Fx = f * rx * (tq > 0 ? w.front ? S.gf : S.gx : 1); const Fy = f * ry; w.slip = Math.abs(sx); w.rho = rho; w.vs = Math.hypot(w.om * this.R - vx, vy);
         const rr = s.rr * N * clamp(vx, -1, 1); _.pw = _.pw || V(); const Fw = _.pw.copy(dir).multiplyScalar(Fx - rr).addScaledVector(lat, Fy).addScaledVector(w.n, N); F.add(Fw); T.add(lf.crossVectors(cp, Fw));
         // ABS
         let bt = brakeT; if (this.assist && this.brk > .1 && !this.hand && Math.abs(vx) > 3 && w.om * this.R < vx * .88) { bt *= .15; this.abs = true; }

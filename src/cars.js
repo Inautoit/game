@@ -15,3 +15,11 @@ export const CARS = {
       torque: [[0, 120], [1000, 200], [1500, 300], [2000, 400], [5400, 400], [6200, 350], [6800, 310], [7200, 0]] },
   },
 };
+// Siguiente coche: pasa a CARS cuando esté su modelo (assets/car/i30n.glb). Ejes, ojo, escapes y colores se ajustan con él.
+export const NEXT = {
+  i30n: {
+    name: 'Hyundai i30 N', sub: 'i30 N Performance: 2.0 turbo, 275 CV, tracción delantera con autoblocante', glb: 'i30n.glb', snd: 'i30n', pops: 2.4, color: '#7fb2d9',
+    phys: { crackle: 1.9, m: 1480, I: [2200, 2400, 550], R: .3236, zf: 1.12, zr: -1.53, xw: .78, zo: 0, gears: [3.4, 2.1, 1.47, 1.1, .87, .72], final: 4.05, rev: -3.6, idle: 890, red: 6700, up: 6500, front: 1, eff: .92, shiftT: .12, drag: .43, tc: .13, tcK: 3, grip: 1.03, gx: 1, gf: 1.2, vmax: 69.5, brake: [3100, 1350],
+      torque: [[0, 120], [1000, 200], [1450, 340], [1800, 372], [4700, 372], [6000, 326], [6700, 280], [7100, 0]] },
+  },
+};
