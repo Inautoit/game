@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { WET } from './rain.js';
 import { TLAMP, TW } from './tunnels.js';
 import { clamp, lerp, sstep, noise, patch, GeoBuilder, vertexMat, canvasTex, rng } from './util.js';
 
@@ -98,11 +99,12 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
     uniforms: { tA: { value: A.asphalt }, tN: { value: A.asphaltN }, tG: { value: A.ground } },
     vpars: 'attribute vec4 aR; attribute vec3 aT; varying vec4 vR; varying vec3 vWP, vT;',
     vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vT = aT; vWP = (modelMatrix * vec4(position, 1.)).xyz;']],
-    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP, vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK; float pud;
+    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP, vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK, uTime; float pud, wetK;
+      ${WET}
       ${TLAMP}
       float band(float d, float hw) { float a = fwidth(d) * .75 + .004; return 1. - smoothstep(hw - a, hw + a, abs(d)); }`,
     frag: [
-      ['#include <map_fragment>', `gOpen = 1. - vT.x; gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x;
+      ['#include <map_fragment>', `gOpen = 1. - vT.x; gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x * 1.7;
         vec2 uv = vWP.xz * .21; float lat = vR.x, al = abs(lat);
         vec3 a = texture(tA, uv).rgb, big = texture(tA, vWP.xz * .023).rgb;
         float wear = .5 + .5 * cos((al - 1.72) * 6.2832 / 1.55);                       // rodadas pulidas
@@ -118,10 +120,17 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         c = mix(c, vec3(.74, .73, .69), ln);
         float g = smoothstep(${HW - .16}, ${HW + .1}, al + (big.g - .3) * 1.6 + (a.g - .3) * .5);     // borde roto hacia la grava
         c = mix(c, texture(tG, vec3(vWP.xz * .3, 4.)).rgb * .8, g);
-        diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1;`],
+        diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1;
+        pud = 0.; wetK = uWet * (1. - vT.x * smoothstep(0., 9., vT.y));
+        if (wetK > .001) { pud = smoothstep(1.12, 1.5, pudF(vWP.xz) + (big.g - .3) * .9 + (a.g - .3) * .35 + .12 * wear) * (1. - .85 * g) * smoothstep(.25, .9, wetK); diffuseColor.rgb *= mix(1., mix(.50, .30, pud), wetK); wetR = mix(wetR, mix(mix(.34, .2, wear), .03, pud) + g * .3, wetK); }`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = wetR;'],
       ['#include <normal_fragment_maps>', `vec3 nT = texture(tN, vWP.xz * .21).xyz * 2. - 1.;
+        if (wetK > .001) { nT.xy *= 1. - wetK * mix(.55, .97, pud); float dd = length(vViewPosition); if (dd < 22.) { vec2 rr = rip(vWP.xz * 3.1, uTime * 1.25) + rip(vWP.zx * 4.7 + 9.3, uTime * 1.6); nT.xy += vec2(rr.x, -rr.y) * wetK * mix(.08, .22, pud) * (1. - smoothstep(5., 22., dd)); } }
         normal = normalize(normal + (viewMatrix * vec4(nT.x, 0., -nT.y, 0.)).xyz * .55);`],
+      ['#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+        if (wetK > .001 && uProbeK > .5) { float ml = log2(float(textureSize(uProbe, 0).x)); vec3 rv = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); rv.y = abs(rv.y) + .02; radiance = mix(radiance, textureLod(uProbe, rv, min(ml, sqrt(material.roughness) * ml * .8)).rgb, wetK); }`],
+      ['#include <dithering_fragment>', `#include <dithering_fragment>
+        gl_FragColor.a = 1.; if (wetK > .001) { float fr = 1. - clamp(dot(normalize(vViewPosition), normal), 0., 1.); gl_FragColor.a = 1. - clamp((.04 + .96 * pow(fr, mix(3.6, 2.8, pud))) * wetK * mix(.72, 1., pud) * (1. - smoothstep(${HW - .1}, ${HW + .4}, abs(vR.x))), 0., .97); }`],
     ],
   });
   mat.polygonOffset = true; mat.polygonOffsetFactor = -1; mat.polygonOffsetUnits = -1;

@@ -60,7 +60,7 @@ export class Traffic {
     for (const v of this.list) {
       const id = k++; if (!v.on) { pos[id * 6 + 1] = pos[id * 6 + 4] = -999; this.pool.setMatrixAt(id, this.M.makeScale(0, 0, 0)); this.cones?.setMatrixAt(id, this.M); continue; }
       // --- conductor (modelo IDM) ---
-      let v0 = v.conn ? (v.turn ? 6.5 : 9) : v.e.lim[v.dir > 0 ? 0 : 1][clamp(Math.round((v.dir > 0 ? v.s : v.e.len - v.s) / v.e.len * (v.e.n - 1)), 0, v.e.n - 1)] * v.mood; if (v.type === 'truck' || v.type === 'bus') v0 *= .82;
+      let v0 = v.conn ? (v.turn ? 6.5 : 9) : v.e.lim[v.dir > 0 ? 0 : 1][clamp(Math.round((v.dir > 0 ? v.s : v.e.len - v.s) / v.e.len * (v.e.n - 1)), 0, v.e.n - 1)] * v.mood * (1 - .1 * G.uWet.value); if (v.type === 'truck' || v.type === 'bus') v0 *= .82;
       let gap = 1e3, lv = 0; const see = (g, s) => { if (g < gap) { gap = g; lv = s; } };
       for (const o of this.list) {
         if (o === v || !o.on) continue; const hl = (o.L + v.L) / 2;
@@ -93,7 +93,7 @@ export class Traffic {
       const g = (a, b) => this.t.ground(v.x + sh * a + ch * b, v.z + ch * a - sh * b), yf = g(v.wb[0], 0), yb = g(v.wb[1], 0), yl = far ? 0 : g(0, .8), yr = far ? 0 : g(0, -.8); v.y = lerp(yb, yf, kk);
       _f.set(sh * W, yf - yb, ch * W).normalize(); _l.set(ch * 1.6, yl - yr, -sh * 1.6).normalize(); const lean = clamp(acc * .004, -.03, .015); _f.y += lean; _u.crossVectors(_f, _l).normalize(); _l.crossVectors(_u, _f).normalize(); _f.crossVectors(_l, _u); this.M.makeBasis(_l, _u, _f).setPosition(v.x, v.y, v.z);
       const st = clamp(Math.atan2(Math.sin(Af - h0), Math.cos(Af - h0)) * 1.4, -.6, .6); v.w.forEach((w, i) => { w.spin = (w.spin + d / v.m.spec.wR) % 6.2832; w.steer = i < 2 ? st : 0; }); v.m.set(v.i, this.M, v.w);
-      const near = v.conn || v.e.len - v.s < 55, on = time % .8 < .42; v.m.setLight(v.i, Math.max(night > .2 ? 1 : .15, v.flash > 0 && time % .3 < .15 ? 2 : 0), v.brake, v.crash > 0 ? (on ? 3 : 0) : near && on ? v.turn : 0, 0);
+      const near = v.conn || v.e.len - v.s < 55, on = time % .8 < .42; v.m.setLight(v.i, Math.max(night > .2 || G.uWet.value > .3 ? 1 : .15, v.flash > 0 && time % .3 < .15 ? 2 : 0), v.brake, v.crash > 0 ? (on ? 3 : 0) : near && on ? v.turn : 0, 0);
       // --- halos ---
       const cx = cam ? cam.x - v.x : 1, cz = cam ? cam.z - v.z : 0, cl = Math.hypot(cx, cz) || 1, fc = (cx * sh + cz * ch) / cl, a = Math.max(0, fc) ** 2 * (night > .2 ? clamp(pd / 90, .12, 1) : .0) + (v.flash > 0 && time % .3 < .15 ? .8 * Math.max(0, fc) : 0), b = Math.max(0, -fc) * (night > .2 ? .22 + v.brake * .4 : v.brake * .12), q = id * 6, y = v.y + v.m.spec.hl[1];
       const zf = v.L / 2 + .12; pos[q] = v.x + sh * zf; pos[q + 1] = y; pos[q + 2] = v.z + ch * zf; pos[q + 3] = v.x - sh * zf; pos[q + 4] = y + .1; pos[q + 5] = v.z - ch * zf; col[q] = a; col[q + 1] = a * .95; col[q + 2] = a * .85; col[q + 3] = b; col[q + 4] = b * .05; col[q + 5] = b * .03;

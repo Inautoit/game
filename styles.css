@@ -87,3 +87,5 @@ select { display: block; width: 100%; height: 46px; border: 1px solid #a9ada8; b
 @media (prefers-reduced-motion: reduce) { #toast, #loading, .track i { transition: none; } }
 @media (max-height: 680px) { #menu { padding-top: 20px; } #menu h1 { font-size: 52px; } #menu > p:first-of-type { display: none; } #menu h2 { margin-top: 13px; } #start { margin-top: 18px; } .keys { margin-top: 16px; } }
 @media (max-height: 460px) { #menu > p:first-of-type { display: none; } #menu #carsub { display: none; } #menu { padding: 14px 28px; } #menu h1 { font-size: 40px; } #menu p { font-size: 15px; margin-top: 4px; max-width: none; } #menu h2 { margin: 8px 0 5px; } #colors button { width: 40px; height: 40px; } #start { margin-top: 14px; min-height: 48px; padding: 12px 30px; } .keys { margin-top: 14px; } }
+
+label[hidden] { display: none !important; }

@@ -22,11 +22,16 @@ export class Cockpit {
     const wm = new THREE.Mesh(wb.build(), vertexMat({ car: true, envMapIntensity: .5 })); w.add(wm); const col = new THREE.Group(); col.position.set(.37, .815, .50); col.rotation.x = .38; col.add(w); g.add(col);
     // instrumentación y pantalla central
     this.tex = canvasTex(512, 256, () => {}); this.x = this.tex.image.getContext('2d'); const scr = new THREE.Mesh(new THREE.PlaneGeometry(.33, .15), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: true, fog: false })); scr.position.set(.37, .885, .625); scr.rotation.set(.3, Math.PI, 0, 'YXZ'); this.scr = scr; all.add(g, scr);
-    this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); all.add(this.nav); all.visible = false; this.t = 0;
+    this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); all.add(this.nav); all.visible = false;
+    // limpiaparabrisas: solo con lluvia
+    this.wipers = [.07, -.58].map((x) => { const p = new THREE.Group(), a = new THREE.Mesh(new GeoBuilder().box(.62, .007, .012, .33, .0, 0, 0x101113, .6).box(.46, .016, .006, .43, -.004, .004, 0x08080a, .8).build(), vertexMat({ car: true })); a.rotation.order = 'ZYX'; p.add(a); p.userData.a = a; p.visible = false; all.add(p); return p; }); this.t = 0;
   }
+  // El cristal es un plano: origen en la base, x a la izquierda y u hacia arriba
+  glass() { const k = this.at || [0, 0]; return { o: [0, .90 + k[0], 1.10 + k[1]], u: [0, .51, -.86] }; }
+  wipe(on, ph) { const g = this.glass(); this.wipers.forEach((w, i) => { w.visible = on; if (!on) return; w.position.set(i ? -.58 : .07, g.o[1], g.o[2]); w.rotation.x = Math.atan2(g.u[2], g.u[1]); w.userData.a.rotation.z = .06 + 1.62 * (.5 - .5 * Math.cos(ph)); }); }
   // Los coches con interior propio solo usan de aquí las dos pantallas; con cabin [ancho, subir, adelantar] usan este interior ajustado: [x, y, z, inclinación, giro, ancho, alto]
   fit(C) {
-    const k = C.cabin; this.proc.visible = !C.glb || !!k; this.proc.scale.set(k ? k[0] : 1, 1, 1); this.proc.position.set(0, k ? k[1] : 0, k ? k[2] : 0); if (C.cowl) this.cowl.position.y = C.cowl; const P = C.screens || [[.37, .885, .625, .3, 0, .33, .15], [0, .845, .58, .16, -.2, .27, .16]].map((p) => k ? [p[0] * k[0], p[1] + k[1], p[2] + k[2], ...p.slice(3)] : p);
+    const k = C.cabin; this.at = k ? [k[1], k[2]] : C.glass || [0, 0]; this.proc.visible = !C.glb || !!k; this.proc.scale.set(k ? k[0] : 1, 1, 1); this.proc.position.set(0, k ? k[1] : 0, k ? k[2] : 0); if (C.cowl) this.cowl.position.y = C.cowl; const P = C.screens || [[.37, .885, .625, .3, 0, .33, .15], [0, .845, .58, .16, -.2, .27, .16]].map((p) => k ? [p[0] * k[0], p[1] + k[1], p[2] + k[2], ...p.slice(3)] : p);
     [this.scr, this.nav].forEach((m, i) => { const [x, y, z, rx, ry, w, h] = P[i], p = m.geometry.parameters; m.position.set(x, y, z); m.rotation.set(rx, Math.PI + ry, 0, 'YXZ'); m.scale.set(w / p.width, h / p.height, 1); });
   }
   update(dt, car, kmh, map, h) {

@@ -69,7 +69,7 @@ export class Vehicle {
     const _ = this._, e = .45;
     for (const w of this.wheels) {
       _.r.copy(w.l).applyQuaternion(this.q).add(this.pos); const x = _.r.x, z = _.r.z;
-      const Y = this.pos.y; w.h = this.ground(x, z, Y); w.kind = this.ground.kind(); w.hx = x; w.hz = z; const a = this.ground(x + e, z, Y), b = this.ground(x, z + e, Y);
+      const Y = this.pos.y; w.h = this.ground(x, z, Y); w.kind = this.ground.kind(); w.pud = this.wet > .05 && !w.kind ? this.puddle(x, z) * this.wet : 0; w.hx = x; w.hz = z; const a = this.ground(x + e, z, Y), b = this.ground(x, z + e, Y);
       w.n.set(-(a - w.h) / e, 1, -(b - w.h) / e); if (w.n.lengthSq() > 3) w.n.set(0, 1, 0); w.n.normalize();
     }
   }
@@ -96,9 +96,9 @@ export class Vehicle {
         const cp = _.a.copy(p).addScaledVector(u, -d), vel = _.b.crossVectors(this.w, cp).add(this.v), cs = Math.cos(w.steer), sn = Math.sin(w.steer);
         const lf = _.l.set(1, 0, 0).applyQuaternion(this.q), dir = _.c.set(fwd.x * cs + lf.x * sn, fwd.y * cs + lf.y * sn, fwd.z * cs + lf.z * sn); dir.addScaledVector(w.n, -dir.dot(w.n)).normalize();
         const lat = lf.crossVectors(w.n, dir), vx = vel.dot(dir), vy = vel.dot(lat), ref = Math.max(Math.abs(vx), 3.2), s = SURF[w.kind];
-        const sx = (w.om * this.R - vx) / ref, sy = -vy / ref, rx = sx / .085, ry = sy / .115, rho = Math.hypot(rx, ry), mu = s.mu * (1.08 - .08 * N / 4000) * (this.hand && !w.front ? .82 : w.front ? 1 : S.grip);
+        const sx = (w.om * this.R - vx) / ref, sy = -vy / ref, rx = sx / .085, ry = sy / .115, rho = Math.hypot(rx, ry), aq = w.pud ? w.pud * clamp(Math.abs(vx) / 32, 0, 1) : 0, mu = s.mu * (this.wet && !w.kind ? 1 - .24 * this.wet - .32 * aq : 1) * (1.08 - .08 * N / 4000) * (this.hand && !w.front ? .82 : w.front ? 1 : S.grip);
         const curve = rho < 1 ? rho * (1.5 - .5 * rho * rho) : Math.max(.80, 1 - (rho - 1) * .035), f = mu * N * curve / Math.max(rho, 1e-4); Fx = f * rx * (tq > 0 ? w.front ? S.gf : S.gx : 1); const Fy = f * ry; w.slip = Math.abs(sx); w.rho = rho; w.vs = Math.hypot(w.om * this.R - vx, vy);
-        const rr = s.rr * N * clamp(vx, -1, 1); _.pw = _.pw || V(); const Fw = _.pw.copy(dir).multiplyScalar(Fx - rr).addScaledVector(lat, Fy).addScaledVector(w.n, N); F.add(Fw); T.add(lf.crossVectors(cp, Fw));
+        const rr = (s.rr + aq * .085) * N * clamp(vx, -1, 1); _.pw = _.pw || V(); const Fw = _.pw.copy(dir).multiplyScalar(Fx - rr).addScaledVector(lat, Fy).addScaledVector(w.n, N); F.add(Fw); T.add(lf.crossVectors(cp, Fw));
         // ABS
         let bt = brakeT; if (this.assist && this.brk > .1 && !this.hand && Math.abs(vx) > 3 && w.om * this.R < vx * .88) { bt *= .15; this.abs = true; }
         w.om += (tq - Fx * this.R) / 1.5 * h; const db = bt / 1.5 * h; w.om = Math.abs(w.om) <= db ? 0 : w.om - Math.sign(w.om) * db;

@@ -81,7 +81,7 @@ export class Terrain {
     this.mat = patch(new THREE.MeshStandardMaterial({ roughness: 1 }), 'terrain', {
       uniforms: { tD: { value: A.ground }, tDN: { value: A.groundN }, tM: { value: this.nmap }, uLake: { value: this.lake } },
       vpars: 'varying vec3 vWP;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvWP = position;']],
-      fpars: `precision highp sampler2DArray; uniform sampler2DArray tD, tDN; uniform sampler2D tM; uniform float uLake; varying vec3 vWP; vec3 gN; float gR;
+      fpars: `precision highp sampler2DArray; uniform sampler2DArray tD, tDN; uniform sampler2D tM; uniform float uLake, uWet; varying vec3 vWP; vec3 gN; float gR;
         vec3 two(float l, float s) { vec3 a = texture(tD, vec3(vWP.xz * s, l)).rgb, b = texture(tD, vec3(vWP.zx * s * .173, l)).rgb; return a * (b / max(.08, dot(b, vec3(.333)))) * .55 + a * b * 1.3 + b * .1; }`,
       frag: [
         ['#include <map_fragment>', `
@@ -102,7 +102,7 @@ export class Terrain {
           c = mix(c, vec3(.030, .046, .017), wF * smoothstep(500., 1700., dist) * .85);                // a lo lejos, el bosque se lee como masa
           c = mix(c, gravel * .85, wG); c = mix(c, rock, wR); c = mix(c, snow, wS);
           c *= mix(1., .45, smoothstep(uLake + .4, uLake - 1., vWP.y));
-          diffuseColor.rgb = c; gR = mix(.96, .7, wS);
+          c *= 1. - .34 * uWet; diffuseColor.rgb = c; gR = mix(mix(.96, .7, wS), .5, uWet * (.35 + .5 * wR));
           vec3 dn = texture(tDN, vec3(P * .24, 0.)).xyz * (1. - max(wG, wR)) + texture(tDN, vec3(P * .3, 2.)).xyz * wG * (1. - wR);
           vec2 dt = (dn.xy * 2. - (1. - wR)) * (1. - wS * .8) * near * .7;
           vec3 rn = (texture(tDN, vec3(vWP.zy * .085, 1.)).xyz * 2. - 1.) * bw.x, rm = (texture(tDN, vec3(vWP.xy * .085, 1.)).xyz * 2. - 1.) * bw.z, rt = (texture(tDN, vec3(P * .085, 1.)).xyz * 2. - 1.) * bw.y;

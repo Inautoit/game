@@ -4,12 +4,22 @@ import { patch, vertexMat, PROBE, PROBE_PARS } from './util.js';
 
 // Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py o tools/build-golf.py.
 // Ofrece las mismas funciones que VehicleModel, para una sola unidad.
+// Gotas de lluvia sobre la chapa y los cristales
+const BEADS = `
+varying vec3 vBP; uniform float uWet;
+float bd(vec2 p) { vec2 i = floor(p), f = fract(p) - .5; vec3 h = fract(sin(vec3(dot(i, vec2(127.1, 311.7)), dot(i, vec2(269.5, 183.3)), dot(i, vec2(419.2, 371.9)))) * 43758.5); f -= (h.xy - .5) * .45; float r = .12 + .26 * h.z * h.z; return h.x > .3 ? sqrt(max(0., 1. - dot(f, f) / (r * r))) * r : 0.; }`;
+const BEAD_N = `if (uWet > .01) { vec3 a = abs(cross(dFdx(vBP), dFdy(vBP))); vec2 q = a.y > a.x && a.y > a.z ? vBP.xz : a.x > a.z ? vBP.zy : vBP.xy; float fw = length(fwidth(q)) * 80.; if (fw < .8) {
+  float H = (bd(q * 80.) / 80. + bd(q * 145. + 3.7) / 145.) * uWet * (1. - smoothstep(.35, .8, fw)); vec3 sx = dFdx(-vViewPosition), sy = dFdy(-vViewPosition), R1 = cross(sy, normal), R2 = cross(normal, sx); float dt = dot(sx, R1); vec3 gr = sign(dt) * (dFdx(H) * R1 + dFdy(H) * R2); normal = normalize(abs(dt) * normal - gr * .35);
+  #ifdef USE_CLEARCOAT
+  clearcoatNormal = normalize(abs(dt) * clearcoatNormal - gr * .5);
+  #endif
+} }`;
 export class GltfCar {
   static async load(file, scene) {
     const g = await new GLTFLoader().loadAsync(new URL('../assets/car/' + file, import.meta.url).href); return new GltfCar(g.scene, scene);
   }
   constructor(root, scene) {
-    const maps = {}, phys = (o, k) => patch(new THREE.MeshPhysicalMaterial(o), k, { fpars: PROBE_PARS, frag: [PROBE] }); let info = null;
+    const maps = {}, phys = (o, k) => patch(new THREE.MeshPhysicalMaterial(o), k, { vpars: 'varying vec3 vBP;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvBP = position;']], fpars: PROBE_PARS + BEADS, frag: [PROBE, ['#include <clearcoat_normal_fragment_maps>', '#include <clearcoat_normal_fragment_maps>\n' + BEAD_N]] }); let info = null;
     root.traverse((o) => { if (o.userData.steer) info = o.userData; if (o.isMesh && o.material.map) { maps[o.material.name] = o.material.map; o.material.map.anisotropy = 8; } });
     const M = this.mat = {
       paint: phys({ metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.15, side: THREE.DoubleSide }, 'gpaint'),
