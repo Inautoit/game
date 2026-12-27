@@ -10,11 +10,12 @@ export class EngineSound {
     this.bus = c.createGain(); this.bus.gain.value = 1; this.low = F('lowshelf', 170, 5); this.lp = F('lowpass', 7000); const sh = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) cu[i] = Math.tanh((i / 512 - 1) * 1.7) / 1.1; sh.curve = cu; sh.oversample = '2x';
     this.bus.connect(sh).connect(this.low).connect(this.lp).connect(this.duck = c.createGain()).connect(out);
     // petardazos: directo más un rebote breve en la montaña
-    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; const bite = F('peaking', 2400, loud ? 7 : 0, .6); this.pop.connect(this.popLp).connect(bite).connect(direct); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.popLp.connect(dl).connect(df).connect(dg).connect(out); const d2 = c.createDelay(1), g2 = c.createGain(); d2.delayTime.value = .17; g2.gain.value = .5; dg.connect(d2).connect(g2).connect(out);
+    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; const bite = F('peaking', 2400, loud ? 7 : 0, .6); this.pop.connect(this.popLp).connect(bite).connect(direct); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct); this.brapLp.connect(dl);      // el brap grabado va limpio, sin realce
+    this.popLp.connect(dl).connect(df).connect(dg).connect(out); const d2 = c.createDelay(1), g2 = c.createGain(); d2.delayTime.value = .17; g2.gain.value = .5; dg.connect(d2).connect(g2).connect(out);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop);
   }
-  stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
+  stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
   // Pesos de los dos bucles vecinos, a potencia constante
   _mix(set, rpm, amp) { const n = set.length; let i = 0; while (i < n - 1 && rpm > set[i + 1].r) i++; const t = i === n - 1 ? 0 : clamp(Math.log(rpm / set[i].r) / Math.log(set[i + 1].r / set[i].r), 0, 1); set.forEach((l, k) => { l.v = amp * (k === i ? Math.cos(t * 1.5708) : k === i + 1 ? Math.sin(t * 1.5708) : 0); }); }
   update(car, inside, t = this.c.currentTime) {
@@ -22,13 +23,13 @@ export class EngineSound {
     this._mix(S.idle, r, Math.sqrt(1 - k) * .5); this._mix(S.on, r, Math.sqrt(k * clamp(load * 1.15, 0, 1)) * (.75 + .55 * up)); const c = Math.sqrt(k * (1 - clamp(load * 1.05, 0, 1))), hi = clamp((r - 3300) / 1000, 0, 1);
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, 1.6), t, .012); }
-    this.bus.gain.setTargetAtTime(inside ? .62 : .8, t, .1); this.lp.frequency.setTargetAtTime((inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05); this.popLp.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
+    this.bus.gain.setTargetAtTime(inside ? .62 : .8, t, .1); this.lp.frequency.setTargetAtTime((inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05); for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
   }
   // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
   brap(p, t = this.c.currentTime) {
-    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? (this.loud ? .19 : .1) : p.brap + .06, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
-    const go = (b, r, g, at, len) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(this.pop); s.start(at); };
-    if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, (.7 + 1.5 * k) * (this.loud ? .85 : 1), t); if (this.loud) { const e = t + .105; go(this.bangs[Math.random() * 3 | 0], .78 + Math.random() * .1, .8 + 1.1 * k, e); go(this.bangs[3], .6, .5 + .7 * k, e); } return; }      // ráfaga grabada del propio coche
+    const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? .1 : p.brap + .06, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
+    const go = (b, r, g, at, len, to = this.pop) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(to); s.start(at); };
+    if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, (.7 + 1.5 * k) * (this.loud ? .85 : 1), t, 0, this.brapIn); return; }      // ráfaga grabada del propio coche
     for (let i = 0; i < n; i++) go(this.bangs[i % 3], 1.25 + Math.random() * .25 - i * .04, (.9 + .9 * k) * (1 - .35 * i / n) * (.85 + Math.random() * .3), t + i * sp, sp);
     const e = t + p.brap; go(this.bangs[Math.random() * 3 | 0], .74 + Math.random() * .08, 1.3 + 1.9 * k, e); go(this.bangs[3], .55 + Math.random() * .06, .7 + 1.4 * k, e); if (k > .7) go(this.pops[0], .9, .5 * k, e + .055 + Math.random() * .02);
   }
