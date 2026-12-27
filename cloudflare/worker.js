@@ -1,4 +1,5 @@
 // Puerta con código: sin él no se sirve ningún archivo del juego. El código es el secreto CODE del Worker.
+import files from './dist/manifest.js';
 const COOKIE = 'pase', DAYS = 180, enc = new TextEncoder();
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 const pass = async (code) => { const k = await crypto.subtle.importKey('raw', enc.encode(code), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']); return [...new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode('alta-montana')))].map((b) => b.toString(16).padStart(2, '0')).join(''); };
@@ -15,6 +16,10 @@ export default {
     if (url.pathname === '/entrar' && req.method === 'POST') { const f = await req.formData().catch(() => null); return enter(f?.get('codigo')); }
     if (url.searchParams.has('codigo')) return enter(url.searchParams.get('codigo'));
     if (!(req.headers.get('cookie') || '').split(/;\s*/).includes(`${COOKIE}=${good}`)) return url.pathname === '/robots.txt' ? new Response('User-agent: *\nDisallow: /\n') : door(false);
-    const r = await env.ASSETS.fetch(req), h = new Headers(r.headers); h.set('cache-control', 'private, no-cache'); h.set('x-robots-tag', 'noindex, nofollow'); return new Response(r.body, { status: r.status, headers: h });
+    // archivos: guardados en KV por su huella, que sirve también de etag
+    const f = Object.hasOwn(files, url.pathname) && files[url.pathname]; if (!f) return new Response('No existe', { status: 404 }); if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
+    const h = { 'content-type': f[1], etag: `"${f[0]}"`, 'cache-control': 'private, no-cache', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' };
+    if ((req.headers.get('if-none-match') || '').includes(f[0])) return new Response(null, { status: 304, headers: h });
+    const body = await env.FILES.get(f[0], { type: 'stream', cacheTtl: 86400 }); return body ? new Response(req.method === 'HEAD' ? null : body, { headers: h }) : new Response('Falta el archivo', { status: 500 });
   },
 };

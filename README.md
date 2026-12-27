@@ -63,6 +63,7 @@ Versión de prueba privada en Workers: `cloudflare/worker.js` pide un código y 
 
 ```
 node cloudflare/build.mjs
+for f in cloudflare/dist/kv-*.json; do npx wrangler kv bulk put $f --binding FILES --remote -c cloudflare/wrangler.jsonc; done
 npx wrangler deploy -c cloudflare/wrangler.jsonc
-npx wrangler secret put CODE -c cloudflare/wrangler.jsonc
+npx wrangler secret put CODE -c cloudflare/wrangler.jsonc   # solo la primera vez
 ```
