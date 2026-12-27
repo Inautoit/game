@@ -29,7 +29,8 @@ export class Exhaust {
       this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
       while (t < len) { const f = 1 - t / len; this.q.push({ t, size: (.25 + .75 * R() ** 1.6) * (.45 + .55 * f) }); if (R() < .3) this.q.push({ t: t + .028 + .02 * R(), size: .3 + .3 * R() }); t += (.035 + .13 * R() ** 1.4) / (.35 + .65 * f); } }
     }
-    if (car.cut > 0 && thr > .6 && this.cool < .5) { this.cool = .58 + .06 * R(); this.q.push({ t: 0, size: .5 + .4 * R(), bang: R() < .3 }); }
+    this.lim = car.cut > 0 ? (this.lim || 0) + dt : Math.max(0, (this.lim || 0) - dt * .5);          // solo si se queda contra el corte, no al rozarlo antes de cambiar
+    if (car.cut > 0 && this.lim > .15 && thr > .6 && this.cool < .5) { this.cool = .58 + .06 * R(); this.q.push({ t: 0, size: .5 + .4 * R(), bang: R() < .3 }); }
     if (thr > .35) this.q = this.q.filter((p) => (p.bang && !p.lift) || p.t <= 0);
     for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } if (out.length) this.q = this.q.filter((p) => p.t > 0); return out;
   }

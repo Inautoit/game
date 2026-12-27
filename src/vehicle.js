@@ -79,7 +79,7 @@ export class Vehicle {
     const ratio = (this.gear > 0 ? S.gears[this.gear - 1] : S.rev) * S.final, drv = (W[0].om + W[1].om) * .5 * S.front + (W[2].om + W[3].om) * .5 * (1 - S.front), wr = drv * ratio * 9.549;
     const launch = this.thr > .05 ? 1300 + 1700 * this.thr : IDLE, tr = clamp(Math.max(wr, launch), IDLE, S.red + 400); this.rpm += (tr - this.rpm) * Math.min(1, h * (this.shift ? 10 : 22));
     let te = this.shift ? 0 : torqueAt(S.torque, this.rpm) * this.thr; if (wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
-    const spin = Math.max(W[2].slip, W[3].slip); this.tcs = false; if (this.assist && this.thr > .1 && spin > S.tc && !this.hand) { te *= clamp(1 - (spin - S.tc) * S.tcK, .10, 1); this.tcs = true; }
+    const spin = Math.max(W[2].slip, W[3].slip, S.front ? W[0].slip : 0, S.front ? W[1].slip : 0); this.tcs = false; if (this.assist && this.thr > .1 && spin > S.tc && !this.hand) { te *= clamp(1 - (spin - S.tc) * S.tcK, .10, 1); this.tcs = true; }
     if (sp > S.vmax) te = Math.min(te, 0);
     const axle = te * ratio * S.eff; this.load = te;
     // ruedas
