@@ -69,7 +69,7 @@ h2 { font: 600 17px/1.2 var(--d); margin: 20px 0 8px; }
 label { display: block; margin-top: 16px; font-weight: 500; } output { float: right; } input[type=range] { width: 100%; height: 30px; accent-color: var(--red); display: block; }
 select { display: block; width: 100%; height: 46px; border: 1px solid #a9ada8; border-radius: 6px; background: #fff; padding: 0 10px; margin-top: 4px; }
 .chk { display: flex; gap: 10px; align-items: center; font-weight: 400; } .chk input { width: 22px; height: 22px; accent-color: var(--red); flex: none; }
-.more { margin-top: 16px; font-size: 14px; }
+.more { margin-top: 16px; font-size: 14px; } .more a { color: inherit; }
 
 /* mapa */
 [data-mode=map] #map { display: block; inset: 0; } #bigmap { width: 100%; height: 100%; display: block; cursor: crosshair; }
