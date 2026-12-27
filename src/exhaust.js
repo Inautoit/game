@@ -2,6 +2,7 @@
 // Un escape deportivo chasquea al soltar gas alto de vueltas (gasolina sin quemar en un colector caliente),
 // da un golpe seco en cada subida de marcha a fondo y tabletea contra el corte de inyección.
 // Con reprogramación (tuned), cada subida con gas corta el encendido y suelta una ráfaga cerrada rematada con un estallido: brap.
+// Con cambio de convertidor (car.s.glide) no hay golpe al subir de marcha: así suena en la grabación del Challenger.
 // car.s.crackle: 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
 // Dibujos del petardeo reprogramado: dado el golpe i de n (y dónde cae el distinto, m), si suena alto.
 const DRAW = {
@@ -18,7 +19,7 @@ export class Exhaust {
     const R = this.rnd, out = this.out; out.length = 0; const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle || 1; this.cool -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
-      if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
+      if (car.s.glide && car.gear > this.gear); else if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
         const size = Math.min(1, .3 + .75 * car.thr * r + .1 * R()), len = .07 + .045 * size; this.q.push({ t: 0, size, bang: true, brap: len });   // solo sonido, sin llamas
       } else if (car.gear > this.gear && this.gear > 0 && car.thr > .55 && r > .55) { this.q.push({ t: .02, size: .65 + .35 * R(), bang: true }); if (R() < .55) this.q.push({ t: .10 + .05 * R(), size: .4 * R() + .2 }); }
       else if (car.gear < this.gear && car.gear > 0 && thr < .3 && r > .4 && this.heat > .12) for (let i = 0, n = 1 + (R() * 3 | 0); i < n; i++) this.q.push({ t: .06 + i * .07 + R() * .05, size: K > 1 ? (.15 + .85 * R()) * Math.min(1, r * 1.1) : .3 + .4 * R(), bang: K > 1 && R() < .25 });

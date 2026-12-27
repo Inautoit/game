@@ -19,11 +19,11 @@ export class EngineSound {
   // Pesos de los dos bucles vecinos, a potencia constante
   _mix(set, rpm, amp) { const n = set.length; let i = 0; while (i < n - 1 && rpm > set[i + 1].r) i++; const t = i === n - 1 ? 0 : clamp(Math.log(rpm / set[i].r) / Math.log(set[i + 1].r / set[i].r), 0, 1); set.forEach((l, k) => { l.v = amp * (k === i ? Math.cos(t * 1.5708) : k === i + 1 ? Math.sin(t * 1.5708) : 0); }); }
   update(car, inside, t = this.c.currentTime) {
-    const S = this.sets, r = car.rpm, k = clamp((r - 1000) / 1100, 0, 1), load = (this.load = lerp(this.load ?? 0, car.shift ? .15 : car.cut ? .1 : car.thr, .35)), up = clamp((r - 1500) / 5500, 0, 1);
+    const S = this.sets, r = car.rpm, k = clamp((r - 1000) / 1100, 0, 1), load = (this.load = lerp(this.load ?? 0, car.shift ? car.thr * (car.s.glide || .15) : car.cut ? .1 : car.thr, .35)), up = clamp((r - 1500) / 5500, 0, 1);
     this._mix(S.idle, r, Math.sqrt(1 - k) * .5); this._mix(S.on, r, Math.sqrt(k * clamp(load * 1.15, 0, 1)) * (.75 + .55 * up)); const c = Math.sqrt(k * (1 - clamp(load * 1.05, 0, 1))), hi = clamp((r - 3300) / 1000, 0, 1);
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, 1.6), t, .012); }
-    this.bus.gain.setTargetAtTime(inside ? .62 : .8, t, .1); this.lp.frequency.setTargetAtTime((inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05); for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
+    const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (gl ? .6 : 1), t, gl ? .04 : .07); this.lp.frequency.setTargetAtTime((inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05); for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
   }
   // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
   brap(p, t = this.c.currentTime) {
