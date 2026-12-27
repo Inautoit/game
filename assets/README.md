@@ -67,4 +67,4 @@ en el código.
 | Petardazos | [Audi R8 Idling Reving Backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | CC BY |
 | Golpes de escape | [car pass by, afterfire crackle-tune](https://freesound.org/people/klankbeeld/sounds/873008/) | klankbeeld | CC BY 4.0 |
 
-Se han recortado, afinado y mezclado. El M2 está modelado por código; «BMW» y «M2» son marcas de BMW AG, sin relación con este proyecto.
+Se han recortado, afinado y mezclado. Los archivos se llaman `m2` por el primer coche que los usó. «BMW» y «M4» son marcas de BMW AG, sin relación con este proyecto.

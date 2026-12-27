@@ -83,7 +83,7 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         c = mix(c, vec3(.74, .73, .69), ln);
         float g = smoothstep(${HW - .16}, ${HW + .1}, al + (big.g - .3) * 1.6 + (a.g - .3) * .5);     // borde roto hacia la grava
         c = mix(c, texture(tG, vec3(vWP.xz * .3, 4.)).rgb * .8, g);
-        diffuseColor.rgb = c; wetR = mix(mix(.88, .74, wear), .55, ln) + g * .1;`],
+        diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1;`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = wetR;'],
       ['#include <normal_fragment_maps>', `vec3 nT = texture(tN, vWP.xz * .21).xyz * 2. - 1.;
         normal = normalize(normal + (viewMatrix * vec4(nT.x, 0., -nT.y, 0.)).xyz * .55);`],
@@ -124,8 +124,8 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         for (const sd of [0, 1]) {
           if (!e.rail[sd][i]) continue; const g = sd ? -1 : 1, bx = e.x[i] + lx * g * (HW + .95), bz = e.z[i] + lz * g * (HW + .95), y = e.y[i] - e.bank[i] * g * HW - .04;
           const cont = i < end && e.rail[sd][i + 1], o = rp.length / 3;
-          RAIL.forEach(([d, h], q) => { rp.push(bx - lx * g * d, y + h, bz - lz * g * d); const up = q % 2 ? 0 : (q === 0 ? -.7 : q === 4 ? .7 : 0); rn.push(-lx * g, up, -lz * g); const v = .5 + .1 * noise(i * .3, q); rc.push(v, v, v * 1.02); rm.push(.42, .85); if (cont && q < 4) ri.push(o + q, o + q + 5, o + q + 1, o + q + 1, o + q + 5, o + q + 6); });
-          if (i % 2 === 0) posts.box(.1, 1.1, .06, bx + lx * g * .06, y + .1, bz + lz * g * .06, 0x7c8084, .55, .7, Math.atan2(e.tx[i], e.tz[i]));
+          RAIL.forEach(([d, h], q) => { rp.push(bx - lx * g * d, y + h, bz - lz * g * d); const up = q % 2 ? 0 : (q === 0 ? -.7 : q === 4 ? .7 : 0); rn.push(-lx * g, up, -lz * g); const v = .5 + .1 * noise(i * .3, q); rc.push(v, v, v * 1.02); rm.push(.3, .97); if (cont && q < 4) ri.push(o + q, o + q + 5, o + q + 1, o + q + 1, o + q + 5, o + q + 6); });
+          if (i % 2 === 0) posts.box(.1, 1.1, .06, bx + lx * g * .06, y + .1, bz + lz * g * .06, 0x8c9094, .4, .95, Math.atan2(e.tx[i], e.tz[i]));
         }
       }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute('aR', new THREE.Float32BufferAttribute(ar, 4)); g.setIndex(idx);

@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
+import { makeGrade } from './grade.js';
+import { Probe, Shafts, Lights, Air, buildDetails } from './fx.js';
 import { G, clamp, lerp, sstep } from './util.js';
 import { loadAssets } from './assets.js';
 import { Roads, HW, LANE, buildRoadMeshes, buildRoadside } from './roads.js';
@@ -24,9 +25,9 @@ import { Hud } from './hud.js';
 const $ = (i) => document.getElementById(i), store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('od.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('od.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } } };
 const qs = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;
 const QUALITY = {
-  low: { px: 1, shadow: 1024, shadowRange: 45, bloom: false, msaa: 0, trees: 55, nearMax: 220, treeStep: 11, farTrees: 1500, grass: 0, traffic: 14, mesh: 1.6, detail: 1.15, tex: true },
-  medium: { px: 1.25, shadow: 2048, shadowRange: 60, bloom: true, msaa: 2, trees: 85, nearMax: 420, treeStep: 9.5, farTrees: 2300, grass: 5000, grassStep: 1.15, traffic: 22, mesh: 1.2, detail: 1.5, tex: false },
-  high: { px: 1.75, shadow: 4096, shadowRange: 85, bloom: true, msaa: 4, trees: 120, nearMax: 800, treeStep: 8.5, farTrees: 3400, grass: 9000, grassStep: .85, traffic: 28, mesh: 1, detail: 1.9, tex: false },
+  low: { px: 1, shadow: 1024, shadowRange: 45, bloom: .5, probe: 64, probeEvery: 3, shafts: 14, air: 350, blur: false, msaa: 0, trees: 55, nearMax: 220, treeStep: 11, farTrees: 1500, grass: 0, traffic: 14, mesh: 1.6, detail: 1.15, tex: true },
+  medium: { px: 1.25, shadow: 2048, shadowRange: 60, bloom: 1, probe: 128, probeEvery: 2, shafts: 24, air: 900, blur: true, msaa: 2, trees: 85, nearMax: 420, treeStep: 9.5, farTrees: 2300, grass: 5000, grassStep: 1.15, traffic: 22, mesh: 1.2, detail: 1.5, tex: false },
+  high: { px: 1.75, shadow: 4096, shadowRange: 85, bloom: 1, probe: 256, probeEvery: 1, shafts: 36, air: 1500, blur: true, msaa: 4, trees: 120, nearMax: 800, treeStep: 8.5, farTrees: 3400, grass: 9000, grassStep: .85, traffic: 28, mesh: 1, detail: 1.9, tex: false },
 };
 const qName = qs.get('q') || store.get('quality', touch ? 'low' : 'medium'), Q = QUALITY[qName] || QUALITY.medium;
 
@@ -44,6 +45,7 @@ async function boot() {
   await step('Plantando el bosque', .74); Vegetation.prototype.block = (x, z) => village.houses.some((h) => Math.abs(h.x - x) < h.R + 3 && Math.abs(h.z - z) < h.R + 3); const veg = new Vegetation(scene, terrain, roads, A, renderer, Q);
   await step('Sacando el coche del garaje', .82); const car = new Vehicle(ground), models = {}, exhaust = new Exhaust(); let model = null;
   await step('Poniendo coches en la carretera', .88); const traffic = new Traffic(scene, roads, terrain, Q.traffic, village.glow, Q.mesh);
+  const details = buildDetails(scene, roads, terrain, village, Q.air / 900), lights = new Lights(scene, village.lamps, traffic), air = new Air(scene, Q.air), probe = new Probe(renderer, scene, Q.probe, Q.probeEvery, Q.probeEvery > 2 ? 1500 : 9000);
   const cockpit = new Cockpit(); scene.add(cockpit.group); const head = new THREE.SpotLight(0xf3f1ff, 0, 130, .52, .75, 1.35); scene.add(head, head.target);
   const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 5.6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: village.glow, color: 0x000000, transparent: true, opacity: .55, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 })); scene.add(blob);
   const sky = new Sky(scene, renderer, Q), audio = new Audio(), input = new Input(canvas);
@@ -57,23 +59,17 @@ async function boot() {
   const hud = new Hud(terrain, roads, village, views);
 
   // ---------- posprocesado ----------
-  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa })); comp.addPass(new RenderPass(scene, camera)); const bloom = Q.bloom ? new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .55, 1.1) : null; if (bloom) comp.addPass(bloom);
-  const grade = new ShaderPass({ uniforms: { tDiffuse: { value: null }, ex: { value: 1 }, blur: { value: 0 }, asp: { value: 1 } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
-    fragmentShader: `varying vec2 u; uniform sampler2D tDiffuse; uniform float ex, blur, asp;
-      vec3 aces(vec3 v) { v = mat3(.59719, .07600, .02840, .35458, .90834, .13383, .04823, .01566, .83777) * v; vec3 a = v * (v + .0245786) - .000090537, b = v * (.983729 * v + .4329510) + .238081; return clamp(mat3(1.60475, -.10208, -.00327, -.53108, 1.10813, -.07276, -.07367, -.00605, 1.07602) * (a / b), 0., 1.); }
-      void main() { vec2 d = u - vec2(.5, .52); float r = dot(d, d); vec3 c = texture2D(tDiffuse, u).rgb;
-        if (blur > .001) { float k = blur * smoothstep(.06, .4, r); for (int i = 1; i < 6; i++) c += min(texture2D(tDiffuse, u - d * k * float(i) / 5.).rgb, vec3(20.)); c /= 6.; }
-        c = aces(c * ex * 1.55); float l = dot(c, vec3(.2126, .7152, .0722)); c = mix(vec3(l), c, 1.08); c = mix(c, c * c * (3. - 2. * c), .16); c = pow(c, vec3(1. / 2.2)); c *= 1. - .34 * smoothstep(.12, .62, r * (.6 + .4 * asp / 1.78));
-        gl_FragColor = vec4(c + (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5) - .5) / 255., 1.); }` }); comp.addPass(grade);
+  const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa })); comp.addPass(new RenderPass(scene, camera)); const grade = makeGrade(.55), shafts = new Shafts(grade, Q.shafts); comp.addPass(shafts);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .55, 1.1), bs = bloom.setSize; bloom.setSize = (w, h) => bs.call(bloom, Math.max(64, w * Q.bloom | 0), Math.max(64, h * Q.bloom | 0)); comp.addPass(bloom); comp.addPass(grade);
   let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio || 1, Q.px) * scale; renderer.setPixelRatio(p); renderer.setSize(w, h, false); comp.setPixelRatio(p); comp.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); grade.uniforms.asp.value = w / h; hud.fit(); }; addEventListener('resize', resize);
 
   // ---------- estado ----------
-  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('coche')] ? store.get('coche') : 'm4', color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0;
-  const setTime = async (t) => { S.time = TIMES[t] ? t : 'day'; await sky.set(S.time); store.set('time', S.time); renderer.toneMappingExposure = 1; grade.uniforms.ex.value = sky.exposure; village.setNight(sky.night); S.lights = sky.night > .2; document.querySelectorAll('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === S.time)); };
+  const S = { mode: 'menu', cam: store.get('cam', 0), carId: CARS[qs.get('car')] ? qs.get('car') : CARS[store.get('coche')] ? store.get('coche') : 'm4', color: '', time: qs.get('t') || store.get('time', 'day'), lights: false, kmh: 0, road: '', p: car.pos, h: 0, car, traffic: traffic.list, dist: 0, wet: 0, top: 0 }; let T = 0, sunK = 1, fresh = true; const sunC = new THREE.Color();
+  const setTime = async (t) => { S.time = TIMES[t] ? t : 'day'; await sky.set(S.time); store.set('time', S.time); renderer.toneMappingExposure = 1; grade.uniforms.ex.value = sky.exposure; village.setNight(sky.night); bloom.strength = [.2, .3, .36][sky.night > .9 ? 2 : sky.night > .2 ? 1 : 0]; bloom.threshold = sky.night > .9 ? 1.0 : 1.1; sunC.set(sky.T.fogSun); sunK = sky.night > .9 ? .12 : sky.night > .2 ? .42 : .3; fresh = true; S.lights = sky.night > .2; document.querySelectorAll('[data-time]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.time === S.time)); };
   const setColor = (c) => { S.color = c; model.setColor(0, c); store.set('color.' + S.carId, c); document.querySelectorAll('[data-color]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === c)); };
   let want = '';
   const setCar = async (id) => {
-    const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } return setCar('m2'); } models[id].show(false); if (want !== id) return; }
+    const C = CARS[id]; want = id; if (!models[id]) { try { models[id] = C.glb ? await GltfCar.load(C.glb, scene) : new VehicleModel(C.model, 1, scene); } catch (e) { console.warn('No se pudo cargar el coche', e); if (want !== id) return; if (model) { hud.toast(C.name, 'No se ha podido descargar'); return; } return setCar('sport'); } models[id].show(false); if (want !== id) return; }
     S.carId = id; store.set('coche', id); if (model) model.show(false); model = models[id]; model.show(true); cockpit.fit(C); car.setSpec(C.phys); S.pipes = C.pipes;
     $('colors').innerHTML = C.colors.map(([c, n]) => `<button data-color="${c}" aria-label="${n}" title="${n}" style="--c:${c}"></button>`).join(''); document.querySelectorAll('[data-color]').forEach((b) => { b.onclick = () => setColor(b.dataset.color); }); $('carsub').textContent = C.sub;
     document.querySelectorAll('[data-car]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.car === id)); setColor(store.get('color.' + id, C.color));
@@ -109,6 +105,7 @@ async function boot() {
     for (const t of veg.trees(p.x, p.z, 5)) { const dx = t.x - p.x, dz = t.z - p.z, lz = dx * sh + dz * chh, lx = dx * chh - dz * sh, qx = clamp(lx, -.92, .92), qz = clamp(lz, -2.28, 2.28), ex = lx - qx, ez = lz - qz, d = Math.hypot(ex, ez); if (d > t.r || p.y > t.y + t.s * .8) continue; let nx = d > .001 ? -ex / d : -Math.sign(lx), nz = d > .001 ? -ez / d : 0; const wx = nx * chh + nz * sh, wz = -nx * sh + nz * chh; imp = Math.max(imp, car.collide(t.x, t.z, wx, wz, t.r - d)); }
     for (const h of village.houses) { if (Math.hypot(h.x - p.x, h.z - p.z) > h.R + 4) continue; const s = Math.sin(h.a), c = Math.cos(h.a); for (const [a, b] of corners) { const x = p.x + sh * b + chh * a - h.x, z = p.z + chh * b - sh * a - h.z, lx = x * c - z * s, lz = x * s + z * c, px = h.w / 2 - Math.abs(lx), pz = h.d / 2 - Math.abs(lz); if (px < 0 || pz < 0) continue; const nx = px < pz ? Math.sign(lx) : 0, nz = px < pz ? 0 : Math.sign(lz); imp = Math.max(imp, car.collide(x + h.x, z + h.z, nx * c + nz * s, -nx * s + nz * c, Math.min(px, pz))); } }
     for (const l of village.lamps) { const dx = l.x - p.x, dz = l.z - p.z; if (dx * dx + dz * dz > 9) continue; const lz = dx * sh + dz * chh, lx = dx * chh - dz * sh, ex = lx - clamp(lx, -.92, .92), ez = lz - clamp(lz, -2.28, 2.28), d = Math.hypot(ex, ez); if (d < .12) imp = Math.max(imp, car.collide(l.x, l.z, -(ex * chh + ez * sh) / (d || 1), -(-ex * sh + ez * chh) / (d || 1), .12 - d)); }
+    details.hit(p, sh, chh, car.v, (x, y, z) => { car.v.multiplyScalar(.97); imp = Math.max(imp, .8); for (let i = 0; i < 9; i++) emit(x, y + .6, z, car.v.x * .7 + (Math.random() - .5) * 5, 2 + Math.random() * 3, car.v.z * .7 + (Math.random() - .5) * 5, .8, .10, .07, .20, .12, .06, 1, 9); audio.thump(2); });
     for (const a of ['x', 'z']) if (Math.abs(p[a]) > 2490) { p[a] = Math.sign(p[a]) * 2490; car.v[a] *= -.3; }
   }
   const hit2 = {};
@@ -162,16 +159,21 @@ async function boot() {
     head.intensity = S.lights ? 3600 * Math.max(.2, G.uNight.value) : 0; head.visible = S.lights; head.position.set(0, .25, 2.3).applyQuaternion(car.q).add(car.pos); head.target.position.set(0, -.9, 24).applyQuaternion(car.q).add(car.pos); head.target.updateMatrixWorld();
     sky.update(v1.copy(car.pos).addScaledVector(v2.set(Math.sin(S.h), 0, Math.cos(S.h)), S.mode === 'menu' ? 0 : Q.shadowRange * .45)); terrain.update(camera.position, Q.detail); veg.update(camera.position); beam.visible = S.mode !== 'menu';
     for (const m of roadGroup.children) if (m.userData.far) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) < m.userData.far + s.radius; }
-    grade.uniforms.blur.value = drive && Q.bloom ? clamp((car.v.length() - 18) / 60, 0, 1) * .055 : 0; hud.update(dt, S);
+    grade.uniforms.blur.value = drive && Q.blur ? clamp((car.v.length() - 18) / 60, 0, 1) * .055 : 0; hud.update(dt, S);
     let nb = null, nd = 70; if (drive) for (const v of traffic.list) if (v.on) { const d = Math.hypot(v.x - car.pos.x, v.z - car.pos.z); if (d < nd) { nd = d; nb = v; } } if (nb) { const dx = nb.x - car.pos.x, dz = nb.z - car.pos.z, s = Math.sin(S.h), c = Math.cos(S.h); nb.lx = -(dx * c - dz * s); nb.lz = -(dx * s + dz * c); } audio.update(car, nb, S.cam === 3);
   }
   const _one = new THREE.Vector3(1, 1, 1);
+  // Todo lo que se prepara justo antes de dibujar: sonda de reflejos, haces de luz y rayos de sol
+  function effects() {
+    camera.updateMatrixWorld(); const px = renderer.domElement.height; air.update(camera, px); details.size(px / (2 * Math.tan(camera.fov * Math.PI / 360))); lights.update(bodyM, S.lights, cockpit.group.visible); shafts.aim(camera, sunC, sunK);
+    const mine = model.group ? [model.group] : model.parts; probe.update(car.pos, [...mine, cockpit.group, blob, pts, beam, air.o, lights.car, ...veg.near.flat(), ...details.objects, ...(Q.probeEvery > 2 ? traffic.meshes : [])], fresh); fresh = false;
+  }
   function frame(now) {
-    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (S.mode === 'pause' || S.mode === 'map') { hud.t = 1; hud.update(0, S); if (S.mode === 'map') return; if (S.still) return; S.still = true; } else S.still = false; advance(clamp(raw, .001, .05)); comp.render();
+    requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (S.mode === 'pause' || S.mode === 'map') { hud.t = 1; hud.update(0, S); if (S.mode === 'map') return; if (S.still) return; S.still = true; } else S.still = false; advance(clamp(raw, .001, .05)); effects(); comp.render();
     if (raw < .2 && !auto) { acc += raw; frames++; if (acc > 1.5) { const ms = acc / frames * 1000; let s = scale; if (ms > 25 && scale > .55) s = Math.max(.55, scale * .87); else if (ms < 14 && scale < 1) s = Math.min(1, scale * 1.08); if (s !== scale && ++rt < 40) { scale = s; resize(); } acc = frames = 0; } }
   }
   resize(); show('menu'); await step('Listo', 1); if (qs.has('auto')) { S.cam = +(qs.get('cam') || 0); show('drive'); }
-  if (qs.has('shot')) window.G3 = { S, flame, exhaust, audio, car, traffic, renderer, camera, scene, roads, terrain, veg, views, respawn, show, run: (t, dt = 1 / 30) => { for (let i = 0; i < t / dt; i++) advance(dt); }, draw: () => { camera.updateMatrixWorld(); renderer.info.autoReset = false; renderer.info.reset(); comp.render(); return renderer.info.render; } }; else requestAnimationFrame((t) => { last = t; frame(t); });
+  if (qs.has('shot')) window.G3 = { vmat: village.mat, village, S, details, probe, shafts, bloom, grade, flame, exhaust, audio, car, traffic, renderer, camera, scene, roads, terrain, veg, views, respawn, show, run: (t, dt = 1 / 30) => { for (let i = 0; i < t / dt; i++) advance(dt); }, draw: () => { renderer.info.autoReset = false; renderer.info.reset(); fresh = !S.live; effects(); comp.render(); return renderer.info.render; } }; else requestAnimationFrame((t) => { last = t; frame(t); });
   $('loading').classList.add('hidden'); window.ready = true;
 }
 boot().catch((e) => { console.error(e); $('loadmsg').textContent = 'No se ha podido cargar el juego: ' + e.message; });

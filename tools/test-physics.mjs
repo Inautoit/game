@@ -2,7 +2,7 @@
 import { register } from 'module';
 register('data:text/javascript,' + encodeURIComponent(`export function resolve(s,c,n){return s==='three'?{url:'${new URL('../vendor/three.module.js', import.meta.url)}',shortCircuit:true}:n(s,c)}`), import.meta.url);
 const { Vehicle } = await import('../src/vehicle.js'), { CARS } = await import('../src/cars.js'), { Exhaust } = await import('../src/exhaust.js');
-const id = process.argv[2] || 'm2', spec = CARS[id].phys; console.log('Coche:', CARS[id].name);
+const id = process.argv[2] || 'm4', spec = CARS[id].phys; console.log('Coche:', CARS[id].name);
 let fail = 0; const ok = (n, v, a, b, u) => { const g = v >= a && v <= b; if (!g) fail++; console.log(g ? 'ok  ' : 'MAL ', n.padEnd(34), v.toFixed(2), u, `(${a}..${b})`); };
 const flat = Object.assign(() => 0, { kind: () => 0 }), mk = (g = flat) => { const c = new Vehicle(g, spec); c.reset(0, 0, 0); return c; }, dt = 1 / 60, C = (o) => ({ thr: 0, brk: 0, steer: 0, hand: false, ...o });
 const run = (c, t, f) => { for (let i = 0; i < t * 60; i++) { c.update(dt, C(f)); } return c; };

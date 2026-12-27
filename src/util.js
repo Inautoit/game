@@ -18,7 +18,7 @@ export const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 9, y * 2.1 + 4)
 // ---------- uniformes compartidos por todos los materiales ----------
 export const G = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uFogSun: { value: new THREE.Color(1, .9, .7) },
-  uNight: { value: 0 }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() },
+  uNight: { value: 0 }, uAmb: { value: new THREE.Color() }, uAmbG: { value: new THREE.Color() }, uProbe: { value: null }, uProbeK: { value: 0 },
 };
 
 // Niebla atmosférica: densidad que baja con la altura y se tiñe hacia el sol.
@@ -46,6 +46,16 @@ THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.unifor
 // Los materiales Lambert ignoran el mapa de entorno: esta es su luz ambiental.
 export const AMBIENT = ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += diffuseColor.rgb * mix(uAmbG, uAmb, .5 + .5 * (transpose(mat3(viewMatrix)) * normal).y);'];
 export const AMB_PARS = 'uniform vec3 uAmb, uAmbG;';
+
+// Reflejo del entorno real: sustituye el cielo genérico por la sonda que viaja con el coche.
+export const PROBE_PARS = 'uniform highp samplerCube uProbe; uniform float uProbeK;';
+export const PROBE = ['#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+  if (uProbeK > .5) { float ml = log2(float(textureSize(uProbe, 0).x));
+    radiance = textureLod(uProbe, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), min(ml, sqrt(material.roughness) * ml * .95)).rgb * envMapIntensity;
+    #ifdef USE_CLEARCOAT
+    clearcoatRadiance = textureLod(uProbe, inverseTransformDirection(reflect(-geometryViewDir, geometryClearcoatNormal), viewMatrix), .3).rgb * envMapIntensity;
+    #endif
+  }`];
 
 // Parchea un material estándar. rep: [[texto, sustituto], ...] para cada etapa.
 export function patch(mat, key, { uniforms = {}, vert = [], frag = [], vpars = '', fpars = '' }) {

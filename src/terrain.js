@@ -140,11 +140,13 @@ export class Terrain {
     const g = new THREE.PlaneGeometry(1500, 900); g.rotateX(-Math.PI / 2);
     const m = patch(new THREE.MeshStandardMaterial({ color: 0x0b2a30, roughness: .06, metalness: 0, transparent: true, opacity: .93, envMapIntensity: 1.3 }), 'water', {
       vpars: 'varying vec3 vWP;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvWP = (modelMatrix * vec4(position, 1.)).xyz;']],
-      fpars: `uniform float uTime; varying vec3 vWP;
+      fpars: `uniform float uTime, uProbeK; uniform highp samplerCube uProbe; varying vec3 vWP;
         vec2 wv(vec2 p, vec2 d, float f, float s) { float a = dot(p, d) * f + uTime * s; return d * cos(a) * f; }`,
       frag: [['#include <normal_fragment_maps>', `vec2 q = vWP.xz, w = vec2(0.); q += sin(q.yx * .13 + uTime * .2) * 1.7;
         w += wv(q, vec2(.8, .6), .9, 1.1) * .03 + wv(q, vec2(-.5, .86), 1.7, 1.7) * .016 + wv(q, vec2(.95, -.3), 3.1, 2.3) * .008 + wv(q, vec2(.1, 1.), 5.3, 3.1) * .004;
-        w *= 1. - smoothstep(60., 500., length(vWP - cameraPosition)) * .8; normal = normalize((viewMatrix * vec4(-w.x, 1., -w.y, 0.)).xyz);`]],
+        w *= 1. - smoothstep(60., 500., length(vWP - cameraPosition)) * .8; normal = normalize((viewMatrix * vec4(-w.x, 1., -w.y, 0.)).xyz);`],
+        ['#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+          if (uProbeK > .5) radiance = mix(radiance, textureLod(uProbe, inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix), 1.5).rgb, .7);`]],
     });
     const w = new THREE.Mesh(g, m); w.position.set(250, this.lake, 860); w.receiveShadow = true; this.group.add(w); this.water = w;
   }

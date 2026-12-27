@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { patch, vertexMat } from './util.js';
+import { patch, vertexMat, PROBE, PROBE_PARS } from './util.js';
 
 // Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py.
 // Ofrece las mismas funciones que VehicleModel, para una sola unidad.
@@ -9,7 +9,7 @@ export class GltfCar {
     const g = await new GLTFLoader().loadAsync(new URL('../assets/car/' + file, import.meta.url).href); return new GltfCar(g.scene, scene);
   }
   constructor(root, scene) {
-    const maps = {}, phys = (o, k) => patch(new THREE.MeshPhysicalMaterial(o), k, {}); let info = null;
+    const maps = {}, phys = (o, k) => patch(new THREE.MeshPhysicalMaterial(o), k, { fpars: PROBE_PARS, frag: [PROBE] }); let info = null;
     root.traverse((o) => { if (o.userData.steer) info = o.userData; if (o.isMesh && o.material.map) { maps[o.material.name] = o.material.map; o.material.map.anisotropy = 8; } });
     const M = this.mat = {
       paint: phys({ metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.15, side: THREE.DoubleSide }, 'gpaint'),

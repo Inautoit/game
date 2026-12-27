@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { clamp, lerp, rng, G } from './util.js';
 import { VehicleModel } from './carbody.js';
+import { lightPool } from './surfaces.js';
 import { LANE } from './roads.js';
 
-const J = 12;                                                       // distancia del cruce a la línea de detención
+const _t = new THREE.Matrix4(), J = 12;                                                       // distancia del cruce a la línea de detención
 const MIX = [['hatch', .28], ['sedan', .27], ['suv', .2], ['van', .11], ['truck', .08], ['bus', .06]];
 const PAINT = ['#e9eaec', '#e9eaec', '#15171a', '#15171a', '#8b9096', '#c3c6c9', '#4a4f55', '#7e1418', '#1c3c70', '#274b3b', '#b98f2c', '#5e3d2a', '#2d6f8e'];
 const MASS = { hatch: 1200, sedan: 1500, suv: 1900, van: 2400, truck: 7500, bus: 11000 };
@@ -16,11 +17,11 @@ export class Traffic {
       for (let i = e.n - 2; i >= 0; i--) f[i] = Math.min(f[i], Math.sqrt(f[i + 1] ** 2 + 3 * (e.s[i + 1] - e.s[i]))); for (let i = 1; i < e.n; i++) g[i] = Math.min(g[i], Math.sqrt(g[i - 1] ** 2 + 3 * (e.s[i] - e.s[i - 1]))); e.lim = [f, g];
     }
     for (const [type, w] of MIX) { const n = Math.max(1, Math.round(count * w)), m = this.models[type] = new VehicleModel(type, n, scene, meshScale); for (let i = 0; i < n; i++) { m.hide(i); this.list.push({ type, m, i, L: m.spec.L, hw: Math.max(...m.spec.W.map((p) => p[1])), wb: [m.spec.zf, m.spec.zr], mass: MASS[type], on: false, w: [0, 1, 2, 3].map(() => ({ y: 0, steer: 0, spin: 0 })) }); } }
-    this.list.sort(() => this.r() - .5); this.active = count; this.a = {}; this.b = {}; this.M = new THREE.Matrix4(); this.hit = null; this.horn = null;
+    this.meshes = Object.values(this.models).flatMap((m) => m.parts); this.list.sort(() => this.r() - .5); this.active = count; this.a = {}; this.b = {}; this.M = new THREE.Matrix4(); this.hit = null; this.horn = null;
     // halos de faros y charcos de luz para la noche
     const n = this.list.length; this.pts = new THREE.BufferGeometry(); this.pts.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); this.pts.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
     this.points = new THREE.Points(this.pts, new THREE.PointsMaterial({ map: glow, size: 2.2, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.points.frustumCulled = false; scene.add(this.points);
-    const pg = new THREE.PlaneGeometry(7, 17).rotateX(-Math.PI / 2).translate(0, .22, 11); this.pool = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ map: glow, color: 0xcfd8ff, transparent: true, opacity: .2, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n); this.pool.frustumCulled = false; scene.add(this.pool);
+    const pg = new THREE.PlaneGeometry(7, 17).rotateX(-Math.PI / 2).translate(0, .22, 11); this.pool = new THREE.InstancedMesh(pg, lightPool(glow, 0xdfe6ff, 9, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), n); this.pool.frustumCulled = false; scene.add(this.pool);
   }
   _pick(v) {                                                        // elige la salida del próximo cruce
     const n = v.node = this.roads.nodes[v.dir > 0 ? v.e.b : v.e.a], o = n.edges.filter((q) => q.e !== v.e && this.roads.nodes[q.dir > 0 ? q.e.b : q.e.a].edges.length > 1); v.next = o[(this.r() * o.length) | 0];
@@ -57,7 +58,7 @@ export class Traffic {
     for (const v of this.list) if (!v.on && n < this.active && budget-- > 0 && this._spawn(v, P, first, cam)) n++;
     const pos = this.pts.attributes.position.array, col = this.pts.attributes.color.array; let k = 0;
     for (const v of this.list) {
-      const id = k++; if (!v.on) { pos[id * 6 + 1] = pos[id * 6 + 4] = -999; this.pool.setMatrixAt(id, this.M.makeScale(0, 0, 0)); continue; }
+      const id = k++; if (!v.on) { pos[id * 6 + 1] = pos[id * 6 + 4] = -999; this.pool.setMatrixAt(id, this.M.makeScale(0, 0, 0)); this.cones?.setMatrixAt(id, this.M); continue; }
       // --- conductor (modelo IDM) ---
       let v0 = v.conn ? (v.turn ? 6.5 : 9) : v.e.lim[v.dir > 0 ? 0 : 1][clamp(Math.round((v.dir > 0 ? v.s : v.e.len - v.s) / v.e.len * (v.e.n - 1)), 0, v.e.n - 1)] * v.mood; if (v.type === 'truck' || v.type === 'bus') v0 *= .82;
       let gap = 1e3, lv = 0; const see = (g, s) => { if (g < gap) { gap = g; lv = s; } };
@@ -96,10 +97,10 @@ export class Traffic {
       // --- halos ---
       const cx = cam ? cam.x - v.x : 1, cz = cam ? cam.z - v.z : 0, cl = Math.hypot(cx, cz) || 1, fc = (cx * sh + cz * ch) / cl, a = Math.max(0, fc) ** 2 * (night > .2 ? clamp(pd / 90, .12, 1) : .0) + (v.flash > 0 && time % .3 < .15 ? .8 * Math.max(0, fc) : 0), b = Math.max(0, -fc) * (night > .2 ? .22 + v.brake * .4 : v.brake * .12), q = id * 6, y = v.y + v.m.spec.hl[1];
       const zf = v.L / 2 + .12; pos[q] = v.x + sh * zf; pos[q + 1] = y; pos[q + 2] = v.z + ch * zf; pos[q + 3] = v.x - sh * zf; pos[q + 4] = y + .1; pos[q + 5] = v.z - ch * zf; col[q] = a; col[q + 1] = a * .95; col[q + 2] = a * .85; col[q + 3] = b; col[q + 4] = b * .05; col[q + 5] = b * .03;
-      if (night > .2) this.pool.setMatrixAt(id, this.M); else this.pool.setMatrixAt(id, this.M.makeScale(0, 0, 0));
+      if (night <= .2) this.M.makeScale(0, 0, 0); this.pool.setMatrixAt(id, this.M); this.cones?.setMatrixAt(id, this.M.multiply(_t.makeTranslation(0, v.m.spec.hl[1], v.L / 2)));
       if (pd < 12) this._collide(v, P);
     }
-    this.pool.instanceMatrix.needsUpdate = true; this.pool.material.opacity = night * .2; this.pts.attributes.position.needsUpdate = this.pts.attributes.color.needsUpdate = true; for (const t in this.models) this.models[t].flush();
+    this.pool.instanceMatrix.needsUpdate = true; if (this.cones) this.cones.instanceMatrix.needsUpdate = true; this.pool.material.uniforms.k.value = night; this.pts.attributes.position.needsUpdate = this.pts.attributes.color.needsUpdate = true; for (const t in this.models) this.models[t].flush();
   }
   _collide(v, P) {                                                  // cajas orientadas (SAT) con impulso
     const A = { x: P.x, z: P.z, s: Math.sin(P.h), c: Math.cos(P.h), hw: .93, hl: 2.28 }, B = { x: v.x, z: v.z, s: Math.sin(v.h), c: Math.cos(v.h), hw: v.hw, hl: v.L / 2 }, dx = A.x - B.x, dz = A.z - B.z; let best = 1e9, nx = 0, nz = 0;
