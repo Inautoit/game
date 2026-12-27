@@ -24,8 +24,14 @@ export const CARS = {
     name: 'Porsche GT3 RS', sub: '911 GT3 RS: bóxer 4.0 atmosférico, 500 CV a 8250 rpm, motor detrás y cambio PDK', glb: 'gt3rs.glb', snd: 'gt3rs', vol: 1.36, color: '#e2560a', eye: [.335, 1.07, -.17], pipes: [.05, .12, .3, -2.25],
     screens: [[.335, .838, .462, .3, 0, .25, .115], [0, .727, .392, .3, 0, .155, .088]],
     colors: [['#e2560a', 'Naranja Lava'], ['#eceeec', 'Blanco'], ['#4d1a78', 'Ultravioleta'], ['#5cb816', 'Verde Lagarto'], ['#0d4fb0', 'Azul Zafiro'], ['#c0101a', 'Rojo Guardia'], ['#0b0c0e', 'Negro'], ['#8d9398', 'Plata GT']],
-    phys: { crackle: 0, m: 1500, I: [2150, 2350, 560], R: .3461, zf: 1.42, zr: -1.03, xw: .768, zo: -.179, gears: [3.75, 2.38, 1.72, 1.34, 1.11, .96, .84], final: 4.19, rev: -3.42, idle: 700, red: 8800, up: 8600, front: 0, eff: .93, shiftT: .06, lc: 3500, down: 8100, drag: .42, tc: .13, tcK: 3, grip: 1.12, gx: 1.5, vmax: 86.1, brake: [3500, 2400],
+    phys: { crackle: 0, m: 1500, I: [2150, 2350, 560], R: .3461, zf: 1.42, zr: -1.03, xw: .768, zo: -.179, gears: [3.75, 2.38, 1.72, 1.34, 1.11, .96, .84], final: 4.19, rev: -3.42, idle: 700, red: 8800, up: 8600, front: 0, eff: .93, shiftT: .06, lc: 3500, down: 8100, open: 7000, drag: .42, tc: .13, tcK: 3, grip: 1.12, gx: 1.5, vmax: 86.1, brake: [3500, 2400],
       torque: [[0, 120], [1000, 230], [2500, 340], [4000, 400], [5000, 430], [6250, 460], [7500, 440], [8250, 425], [8800, 380], [9100, 0]] },
+  },
+  r8: {
+    name: 'Audi R8 V10', sub: 'R8 V10: 5.2 atmosférico, 525 CV a 8000 rpm, motor central, quattro y cambio S tronic', glb: 'r8.glb', snd: 'r8', pops: 1.8, vol: 1.3, color: '#a3121a', eye: [.36, 1.03, -.12], pipes: [.55, .7, .35, -2.15], cabin: [1, -.17, 0],
+    colors: [['#a3121a', 'Rojo Brillante'], ['#eceeee', 'Blanco Ibis'], ['#0c0d10', 'Negro Phantom'], ['#9aa0a5', 'Plata Hielo'], ['#4a4f55', 'Gris Daytona'], ['#12409c', 'Azul Sepang'], ['#d9a80f', 'Amarillo Imola'], ['#c8500e', 'Naranja Samoa']],
+    phys: { crackle: 1.25, m: 1700, I: [2350, 2550, 600], R: .3213, zf: 1.2018, zr: -1.4582, xw: .7982, zo: 0, gears: [3.9, 2.6, 1.9, 1.48, 1.2, 1, .84], final: 3.7, rev: -3.5, idle: 805, red: 8600, up: 8450, front: .3, eff: .85, shiftT: .1, lc: 1700, down: 7300, drag: .44, tc: .13, tcK: 3, grip: 1.09, gx: 1.1, vmax: 87.8, brake: [3700, 2300],
+      torque: [[0, 150], [1000, 300], [2000, 390], [3500, 450], [5000, 500], [6500, 530], [7500, 490], [8000, 461], [8600, 415], [8900, 0]] },
   },
 };
 // Siguiente coche: pasa a CARS cuando esté su modelo (assets/car/i30n.glb). Ejes, ojo, escapes y colores se ajustan con él.

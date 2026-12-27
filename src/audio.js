@@ -23,7 +23,9 @@ export class EngineSound {
     this._mix(S.idle, r, Math.sqrt(1 - k) * .5); this._mix(S.on, r, Math.sqrt(k * clamp(load * 1.15, 0, 1)) * (.75 + .55 * up)); const c = Math.sqrt(k * (1 - clamp(load * 1.05, 0, 1))), hi = clamp((r - 3300) / 1000, 0, 1);
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, 1.6), t, .012); }
-    const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (gl ? .6 : up2 ? .72 : car.blip ? 1.5 : 1), t, pdk ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar this.lp.frequency.setTargetAtTime((inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05); for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
+    const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (gl ? .6 : up2 ? .72 : car.blip ? 1.5 : 1), t, pdk ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar
+    this.lp.frequency.setTargetAtTime(car.s.open || (inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05);      // open: filtro fijo, sin apagar el sonido por dentro ni al soltar gas
+    for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
   }
   // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
   brap(p, t = this.c.currentTime) {
