@@ -14,6 +14,12 @@ export const CARS = {
     phys: { crackle: 1.7, m: 1510, I: [2250, 2450, 560], R: .3204, zf: 1.17, zr: -1.4627, xw: .779, zo: .0937, gears: [3.45, 2.19, 1.45, 1.08, .86, .7, .575], final: 4.2, rev: -3.6, idle: 800, red: 6800, up: 6600, front: .5, eff: .9, shiftT: .09, drag: .43, tc: .13, tcK: 3, grip: 1.03, gx: 1, vmax: 69.6, brake: [3000, 1500],
       torque: [[0, 120], [1000, 200], [1500, 300], [2000, 400], [5400, 400], [6200, 350], [6800, 310], [7200, 0]] },
   },
+  dodge: {
+    name: 'Dodge SRT', sub: 'Challenger SRT Hellcat: V8 6.2 con compresor, 717 CV, propulsión trasera', glb: 'dodge.glb', snd: 'dodge', pops: 2.2, vol: 1.38, color: '#b30d10', eye: [.4, 1.2, -.1], pipes: [.5, .6, .33, -2.4], cabin: [1.08, .08, 0],
+    colors: [['#b30d10', 'Rojo TorRed'], ['#4b1c86', 'Morado Plum Crazy'], ['#e06a0c', 'Naranja Go Mango'], ['#0b0c0e', 'Negro Pitch'], ['#5c6166', 'Gris Destroyer'], ['#e9ebea', 'Blanco Knuckle'], ['#1d4fa8', 'Azul B5'], ['#5fae1b', 'Verde Sublime']],
+    phys: { crackle: 1.3, m: 2020, I: [3500, 3850, 820], R: .36, zf: 1.35, zr: -1.6, xw: .787, zo: .186, gears: [4.71, 3.14, 2.1, 1.67, 1.29, 1, .84, .67], final: 2.7, rev: -3.3, idle: 780, red: 6200, up: 6000, front: 0, eff: .9, shiftT: .12, drag: .5, tc: .13, tcK: 3, grip: 1.07, gx: 2.05, vmax: 88.9, brake: [4100, 2100],
+      torque: [[0, 200], [1000, 480], [2000, 690], [3000, 800], [4800, 881], [5500, 860], [6000, 840], [6400, 760], [6700, 0]] },
+  },
 };
 // Siguiente coche: pasa a CARS cuando esté su modelo (assets/car/i30n.glb). Ejes, ojo, escapes y colores se ajustan con él.
 export const NEXT = {

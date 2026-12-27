@@ -76,3 +76,6 @@ Cada coche tiene su banco, hecho con grabaciones reales de [Freesound](https://f
 Todo, incluidas las ráfagas del cambio DSG, sale de [VW Golf R (Zoom H1, OST Lav)](https://freesound.org/people/EverydaySounds/sounds/268622/) de EverydaySounds, CC0: una vuelta a Kyalami con el micro junto al escape. El cuerpo de los petardazos al soltar gas viene de las mismas grabaciones de Jonas_Jocys y klankbeeld que usa el M4.
 
 Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin relación con este proyecto.
+
+`dodge.glb` lo genera `tools/build-dodge.py` a partir de [Dodge Challenger SRT Hellcat 2015](https://sketchfab.com/3d-models/dodge-challenger-srt-hellcat-2015-94208b77d32a4934afd88f52615fd4b8) de preslav.petkov0606, descargado de la colección pública [Objaverse](https://huggingface.co/datasets/allenai/objaverse). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): citar al autor. Cambios: piezas fundidas y simplificadas, materiales rehechos e interior añadido. Su sonido sale de [Dodge Challenger SRT](https://freesound.org/people/JorisDJN/sounds/760645/) de JorisDJN (CC0); en parado llega a unas 3100 rpm y por encima se extiende por síntesis.
+`snd/i30n.*` es el banco del próximo coche (Hyundai i30 N), a falta de modelo: ralentí de loganzsound (Freesound 874840, CC0) y el resto a partir del Golf R.

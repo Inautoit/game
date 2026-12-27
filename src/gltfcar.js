@@ -13,7 +13,7 @@ export class GltfCar {
     root.traverse((o) => { if (o.userData.steer) info = o.userData; if (o.isMesh && o.material.map) { maps[o.material.name] = o.material.map; o.material.map.anisotropy = 8; } });
     const M = this.mat = {
       paint: phys({ metalness: .45, roughness: .32, clearcoat: 1, clearcoatRoughness: .03, envMapIntensity: 1.15, side: THREE.DoubleSide }, 'gpaint'),
-      solid: vertexMat({ side: THREE.DoubleSide }), atlas: vertexMat({ map: maps.atlas, side: THREE.DoubleSide }), carbon: vertexMat({ map: maps.carbon, side: THREE.DoubleSide }),
+      solid: vertexMat({ side: THREE.DoubleSide }), atlas: vertexMat({ map: maps.atlas || null, side: THREE.DoubleSide }), carbon: vertexMat({ map: maps.carbon || null, side: THREE.DoubleSide }),
       glass: phys({ color: 0x050607, metalness: 0, roughness: .03, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }, 'gglass'),
       lens: phys({ color: 0x08090a, metalness: 0, roughness: .03, transparent: true, opacity: .22, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
       rlens: phys({ color: 0x5a0306, metalness: 0, roughness: .04, transparent: true, opacity: .28, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
@@ -24,7 +24,7 @@ export class GltfCar {
       if (!o.isMesh) return; const k = o.material.name; o.material = M[k]; if (o.geometry.attributes._rm) o.geometry.setAttribute('aRM', o.geometry.attributes._rm);
       o.frustumCulled = false; o.receiveShadow = true; o.castShadow = !/glass|lens/.test(k); if (k === 'glass') o.renderOrder = 3; if (/lens/.test(k)) o.renderOrder = 2;
     });
-    const N = (n) => root.getObjectByName(n), g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.add(N('body')); this.info = info;
+    const N = (n) => root.getObjectByName(n), g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.add(N('body')); this.info = info; this.cabin = N('cabin'); if (this.cabin) g.add(this.cabin);                   // interior sencillo, solo para verlo desde fuera
     this.steer = new THREE.Group(); const [x, y, z] = info.steerAxes.map((a) => new THREE.Vector3(...a)); this.steer.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); this.steer.position.set(...info.steer); this.rim = N('steer'); this.steer.add(this.rim); g.add(this.steer);
     const W = { L: N('wheelL'), R: N('wheelR') }, C = { L: N('caliperL'), R: N('caliperR') };
     this.wheels = [0, 1, 2, 3].map((i) => {                         // orden: delantera izq., delantera der., trasera izq., trasera der.
@@ -35,7 +35,7 @@ export class GltfCar {
   setColor(i, c) { this.mat.paint.color.set(c); }
   set(i, m, w) { this.group.matrix.copy(m); this.wheels.forEach((q, k) => { q.hub.position.y = this.info.R + (w[k].y || 0); q.hub.rotation.y = w[k].steer; q.roll.rotation.x = w[k].spin; }); this.rim.rotation.z = w[0].steer * 6.2; }
   setLight(i, on, brake) { this.mat.drl.emissiveIntensity = on > .5 ? 5 : 2.2; this.mat.tail.emissiveIntensity = brake ? 5 : on > .5 ? 1.8 : .25; this.mat.brake.emissiveIntensity = brake ? 6 : on > .5 ? .5 : 0; }
-  inside(v) { this.mat.glass.opacity = v ? .1 : .62; }
+  inside(v) { this.mat.glass.opacity = v ? .1 : .62; if (!this.cabin || v === this.in) return; this.in = v; this.cabin.visible = this.steer.visible = !v; this.mat.paint.side = v ? THREE.FrontSide : THREE.DoubleSide; this.mat.paint.needsUpdate = true; }     // dentro, la chapa no se ve del revés
   show(v) { this.group.visible = v; }
   flush() {}
 }

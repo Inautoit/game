@@ -71,6 +71,7 @@ def write(name, groups, tex, info, extras, textured={}):
         G2['nodes'].append({'name': f'{grp}_{c}', 'mesh': len(G2['meshes']) - 1}); G2['nodes'][nodes[grp]]['children'].append(len(G2['nodes']) - 1)
         print(f'{grp:9} {c:7} {len(I):6} triángulos {n:6} vértices')
     G2['nodes'][0]['extras'] = info
+    if not images: [G2.pop(k) for k in ('images', 'textures', 'samplers')]
     print(G2['nodes'][0]['extras'])
     while len(blob) % 4: blob.append(0)
     G2['buffers'][0]['byteLength'] = len(blob); j = json.dumps(G2, ensure_ascii=False, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)

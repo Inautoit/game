@@ -24,9 +24,9 @@ export class Cockpit {
     this.tex = canvasTex(512, 256, () => {}); this.x = this.tex.image.getContext('2d'); const scr = new THREE.Mesh(new THREE.PlaneGeometry(.33, .15), new THREE.MeshBasicMaterial({ map: this.tex, toneMapped: true, fog: false })); scr.position.set(.37, .885, .625); scr.rotation.set(.3, Math.PI, 0, 'YXZ'); this.scr = scr; all.add(g, scr);
     this.nav = new THREE.Mesh(new THREE.PlaneGeometry(.27, .16), new THREE.MeshBasicMaterial({ map: this.ntex = canvasTex(320, 190, () => {}), color: 0xb0b0b0, fog: false })); this.nav.position.set(0, .845, .58); this.nav.rotation.set(.16, Math.PI - .2, 0, 'YXZ'); all.add(this.nav); all.visible = false; this.t = 0;
   }
-  // Los coches con interior propio solo usan de aquí las dos pantallas: [x, y, z, inclinación, giro, ancho, alto]
+  // Los coches con interior propio solo usan de aquí las dos pantallas; con cabin [ancho, subir, adelantar] usan este interior ajustado: [x, y, z, inclinación, giro, ancho, alto]
   fit(C) {
-    this.proc.visible = !C.glb; if (C.cowl) this.cowl.position.y = C.cowl; const P = C.screens || [[.37, .885, .625, .3, 0, .33, .15], [0, .845, .58, .16, -.2, .27, .16]];
+    const k = C.cabin; this.proc.visible = !C.glb || !!k; this.proc.scale.set(k ? k[0] : 1, 1, 1); this.proc.position.set(0, k ? k[1] : 0, k ? k[2] : 0); if (C.cowl) this.cowl.position.y = C.cowl; const P = C.screens || [[.37, .885, .625, .3, 0, .33, .15], [0, .845, .58, .16, -.2, .27, .16]].map((p) => k ? [p[0] * k[0], p[1] + k[1], p[2] + k[2], ...p.slice(3)] : p);
     [this.scr, this.nav].forEach((m, i) => { const [x, y, z, rx, ry, w, h] = P[i], p = m.geometry.parameters; m.position.set(x, y, z); m.rotation.set(rx, Math.PI + ry, 0, 'YXZ'); m.scale.set(w / p.width, h / p.height, 1); });
   }
   update(dt, car, kmh, map, h) {
