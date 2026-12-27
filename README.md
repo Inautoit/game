@@ -31,14 +31,18 @@ Abre <http://localhost:8000>. Parámetros útiles: `?q=low|medium|high`, `?t=day
 src/main.js        arranque, cámaras, choques, bucle e interfaz
 src/vehicle.js     física: suspensión, neumáticos, motor, cambio, ABS/TC/ESC
 src/carbody.js     carrocerías procedurales del jugador y del tráfico
+src/cars.js        coches del jugador: mecánica y colores (BMW M2 y Deportivo)
+src/exhaust.js     petardazos: cuándo suenan y con qué fuerza
+src/audio.js       motor con grabaciones reales y resto de sonidos
 src/traffic.js     conductores: distancia, curvas, cruces, luces
 src/terrain.js     terreno con nivel de detalle y lago
 src/roads.js       red de carreteras, quitamiedos y señales
 src/vegetation.js  bosque y hierba
-src/village.js  src/sky.js  src/cockpit.js  src/hud.js  src/input.js  src/audio.js
+src/village.js  src/sky.js  src/cockpit.js  src/hud.js  src/input.js
 tools/build-map.mjs         genera assets/map (relieve, erosión y carreteras)
 tools/prepare_textures.py   genera assets/tex
-tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs
+tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs m2|sport
+tools/build-sounds.py       genera assets/snd
 ```
 
 `src/car.js` y `src/world.js` son del prototipo de ciudad anterior y ya no se usan.
@@ -46,3 +50,4 @@ tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs
 ## Créditos
 
 Texturas y cielos de [Poly Haven](https://polyhaven.com) (CC0). Three.js, licencia MIT.
+Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY), Andreabarata (CC0). Detalle en [`assets/README.md`](assets/README.md).

@@ -49,3 +49,16 @@ en el código.
 - Árboles, vallas, bordillos
 - Rampas, conos, obstáculos
 - Otros vehículos (tráfico)
+
+## Sonido (`snd/`)
+
+`m2.wav` y `m2.json` los genera `tools/build-sounds.py` con grabaciones reales de [Freesound](https://freesound.org):
+
+| Uso | Grabación | Autor | Licencia |
+|---|---|---|---|
+| Motor a fondo y en retención | [BMWM3_01](https://freesound.org/people/ikbenraar/sounds/415276/) | ikbenraar | CC BY 4.0 |
+| Ralentí y escape | [AUDIO M4 WAV](https://freesound.org/people/Andreabarata/sounds/335345/) | Andreabarata | CC0 |
+| Petardazos | [Audi R8 Idling Reving Backfire](https://freesound.org/people/Jonas_Jocys/sounds/457733/) | Jonas_Jocys | CC BY |
+| Golpes de escape | [car pass by, afterfire crackle-tune](https://freesound.org/people/klankbeeld/sounds/873008/) | klankbeeld | CC BY 4.0 |
+
+Se han recortado, afinado y mezclado. El M2 está modelado por código; «BMW» y «M2» son marcas de BMW AG, sin relación con este proyecto.
