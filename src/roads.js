@@ -97,14 +97,14 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
   const group = new THREE.Group(); scene.add(group);
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: .9 }), 'road', {
     uniforms: { tA: { value: A.asphalt }, tN: { value: A.asphaltN }, tG: { value: A.ground } },
-    vpars: 'attribute vec4 aR; attribute vec3 aT; varying vec4 vR; varying vec3 vWP, vT;',
+    vpars: 'attribute vec4 aR; attribute vec3 aT; varying vec4 vR; varying vec3 vWP; centroid varying vec3 vT;',
     vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvR = aR; vT = aT; vWP = (modelMatrix * vec4(position, 1.)).xyz;']],
-    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP, vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK, uTime; float pud, wetK;
+    fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP; centroid varying vec3 vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK, uTime; float pud, wetK;
       ${WET}
       ${TLAMP}
       float band(float d, float hw) { float a = fwidth(d) * .75 + .004; return 1. - smoothstep(hw - a, hw + a, abs(d)); }`,
     frag: [
-      ['#include <map_fragment>', `gOpen = 1. - vT.x; gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x * 1.7;
+      ['#include <map_fragment>', `gOpen = clamp(1. - vT.x, 0., 1.); gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x * 1.7;
         vec2 uv = vWP.xz * .21; float lat = vR.x, al = abs(lat);
         vec3 a = texture(tA, uv).rgb, big = texture(tA, vWP.xz * .023).rgb;
         float wear = .5 + .5 * cos((al - 1.72) * 6.2832 / 1.55);                       // rodadas pulidas

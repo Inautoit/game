@@ -53,6 +53,10 @@ gOpen = uOpen; gLamp = uLamp;
 #endif`;
 THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace('getDirectionalLightInfo( directionalLight, directLight );', 'getDirectionalLightInfo( directionalLight, directLight ); directLight.color *= gOpen;');
 THREE.ShaderChunk.lights_fragment_maps = THREE.ShaderChunk.lights_fragment_maps.replace('iblIrradiance += getIBLIrradiance( geometryNormal );', 'iblIrradiance += getIBLIrradiance( geometryNormal ) * gOpen + gLamp;').replace('radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );', 'radiance += getIBLRadiance( geometryViewDir, geometryNormal, material.roughness ) * gOpen + gLamp * .12;');
+// Tope de luz por píxel: un valor infinito o no numérico en un solo punto se extendería con el brillo por media pantalla
+THREE.ShaderChunk.opaque_fragment = `for (int i = 0; i < 3; i++) if (isnan(outgoingLight[i]) || isinf(outgoingLight[i])) outgoingLight[i] = 0.;
+outgoingLight = clamp(outgoingLight, 0., 24.);
+` + THREE.ShaderChunk.opaque_fragment;
 THREE.Material.prototype.onBeforeCompile = function (s) { Object.assign(s.uniforms, G); };
 
 // Los materiales Lambert ignoran el mapa de entorno: esta es su luz ambiental.

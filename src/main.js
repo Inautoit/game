@@ -62,7 +62,7 @@ async function boot() {
 
   // ---------- posprocesado ----------
   const comp = new EffectComposer(renderer, new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: Q.msaa, depthTexture: Q.ssr ? new THREE.DepthTexture(4, 4, THREE.UnsignedIntType) : null })); comp.addPass(new RenderPass(scene, camera)); const mirror = Q.ssr ? new Reflections(Q.ssr) : null, water = Q.water ? new Water(scene, Q.water) : null; if (mirror) { mirror.cam = camera; comp.addPass(mirror); } const grade = makeGrade(.55), shafts = new Shafts(grade, Q.shafts); comp.addPass(shafts);
-  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .55, 1.1), bs = bloom.setSize; bloom.setSize = (w, h) => bs.call(bloom, Math.max(64, w * Q.bloom | 0), Math.max(64, h * Q.bloom | 0)); comp.addPass(bloom); comp.addPass(grade);
+  const bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), .22, .55, 1.1), bs = bloom.setSize; bloom.setSize = (w, h) => bs.call(bloom, Math.max(64, w * Q.bloom | 0), Math.max(64, h * Q.bloom | 0)); bloom.materialHighPassFilter.fragmentShader = bloom.materialHighPassFilter.fragmentShader.replace('vec4 texel = texture2D( tDiffuse, vUv );', 'vec4 texel = texture2D( tDiffuse, vUv ); for (int i = 0; i < 3; i++) if (isnan(texel[i]) || isinf(texel[i])) texel[i] = 0.; texel = clamp(texel, 0., 64.);'); comp.addPass(bloom); comp.addPass(grade);
   let scale = 1; const resize = () => { const w = innerWidth, h = innerHeight, p = Math.min(devicePixelRatio || 1, Q.px) * scale; renderer.setPixelRatio(p); renderer.setSize(w, h, false); comp.setPixelRatio(p); comp.setSize(w, h); camera.aspect = w / h; camera.updateProjectionMatrix(); grade.uniforms.asp.value = w / h; hud.fit(); }; addEventListener('resize', resize);
 
   // ---------- estado ----------

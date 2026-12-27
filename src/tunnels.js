@@ -9,7 +9,7 @@ export const HUES = [[.80, .93, 1], [1, .56, .20]];                 // blanca y 
 export const TLAMP = `uniform vec3 uAmb;
 vec3 tunLamp(float s, float lat, float h, float dp, float hue) {
   float a = 0., q = mod(s, ${GAP}.) - ${GAP / 2}; for (int i = -1; i < 2; i++) { float d = q + float(i) * ${GAP}., b = .55 + d * d * .26 + (h - 5.1) * (h - 5.1) * .16; a += 1. / (b + (lat - 2.6) * (lat - 2.6) * .22) + 1. / (b + (lat + 2.6) * (lat + 2.6) * .22); }
-  return mix(vec3(${HUES[0]}), vec3(${HUES[1]}), hue) * (a * 1.15 + .12) + uAmb * (2.6 * exp(-dp * .16) + .5 * exp(-dp * .04)); }`;
+  return mix(vec3(${HUES[0]}), vec3(${HUES[1]}), hue) * (a * 1.15 + .12) + uAmb * (2.6 * exp(-max(dp, 0.) * .16) + .5 * exp(-max(dp, 0.) * .04)); }`;
 
 // Sección del hueco: acera, hastial recto y bóveda
 const SEC = (() => { const p = [[3.82, -.12], [3.82, .16], [TW, .16], [TW, 1.4], [TW, 2.75]]; for (let i = 1; i <= 8; i++) { const a = i / 8 * Math.PI / 2; p.push([Math.cos(a) * TW, 2.75 + Math.sin(a) * 3]); } return p; })();
@@ -17,8 +17,8 @@ const SEC = (() => { const p = [[3.82, -.12], [3.82, .16], [TW, .16], [TW, 1.4],
 export function buildTunnels(scene, roads, A) {
   const pos = [], nor = [], al = [], ak = [], idx = [], lamps = [], group = new THREE.Group(); scene.add(group); const o = {}, v = new THREE.Vector3(), M = new THREE.Matrix4(), X = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), Z = new THREE.Vector3();
   const mat = patch(new THREE.MeshStandardMaterial({ roughness: .8, side: THREE.DoubleSide }), 'tunnel', {
-    uniforms: { tA: { value: A.asphalt }, tG: { value: A.ground } }, vpars: 'attribute vec4 aL; attribute vec2 aK; varying vec4 vL; varying vec2 vK;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvL = aL; vK = aK;']],
-    fpars: `precision highp sampler2DArray; uniform sampler2D tA; uniform sampler2DArray tG; varying vec4 vL; varying vec2 vK; float tR; vec3 tE; ${TLAMP}
+    uniforms: { tA: { value: A.asphalt }, tG: { value: A.ground } }, vpars: 'attribute vec4 aL; attribute vec2 aK; centroid varying vec4 vL; centroid varying vec2 vK;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvL = aL; vK = aK;']],
+    fpars: `precision highp sampler2DArray; uniform sampler2D tA; uniform sampler2DArray tG; centroid varying vec4 vL; centroid varying vec2 vK; float tR; vec3 tE; ${TLAMP}
       float ln(float x, float w) { float a = fwidth(x) + .001; return 1. - smoothstep(w, w + a, abs(x)); }
       vec3 stone(vec2 p, vec2 b) { float row = floor(p.y / b.y); p.x += mod(row, 2.) * b.x * .5; vec2 f = abs(fract(p / b) - .5) * b; float m = max(ln(b.x * .5 - f.x, .018), ln(b.y * .5 - f.y, .018)), h = fract(sin(dot(vec2(floor(p.x / b.x), row), vec2(12.9, 78.2))) * 43758.5); vec3 r = texture(tG, vec3(p * .22, 2.)).rgb; return mix((r * .75 + .10) * (.75 + .45 * h) * vec3(1.02, 1., .95), vec3(.13), m * .75); }`,
     frag: [['#include <map_fragment>', `float s = vL.x, h = vL.z, kd = vK.x; tE = vec3(0.); tR = .85; vec3 c; float n1 = texture(tA, vec2(s * .043, vL.y * .06 + h * .05)).g, n2 = texture(tA, vec2(s * .31, h * .035)).g, n3 = texture(tA, vec2(s, h + vL.y) * .4).g;
