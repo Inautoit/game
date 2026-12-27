@@ -28,14 +28,14 @@ export class EngineSound {
   // Cambio reprogramado: el motor calla un instante, el escape tabletea muy seguido y remata con un estallido
   brap(p, t = this.c.currentTime) {
     const c = this.c, k = p.size, n = 3 + Math.round(k * 3), sp = p.brap / n, rec = this.braps.length, len = rec ? .1 : p.brap + .06, d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.05, t, .006); d.setTargetAtTime(1, t + len, rec ? .014 : .035);
-    const go = (b, r, g, at, len, to = this.pop) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(to); s.start(at); };
+    const q = !rec && this.loud ? .8 : 1, go = (b, r, g, at, len, to = this.pop) => { g *= q; const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(to); s.start(at); };
     if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, (.7 + 1.5 * k) * (this.loud ? 1.03 : 1), t, 0, this.brapIn); return; }      // ráfaga grabada del propio coche
     for (let i = 0; i < n; i++) go(this.bangs[i % 3], 1.25 + Math.random() * .25 - i * .04, (.9 + .9 * k) * (1 - .35 * i / n) * (.85 + Math.random() * .3), t + i * sp, sp);
     const e = t + p.brap; go(this.bangs[Math.random() * 3 | 0], .74 + Math.random() * .08, 1.3 + 1.9 * k, e); go(this.bangs[3], .55 + Math.random() * .06, .7 + 1.4 * k, e); if (k > .7) go(this.pops[0], .9, .5 * k, e + .055 + Math.random() * .02);
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
-    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.loud ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
+    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.snaps.length ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
     const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
     if (this.loud) {                                                 // chasquido propio encima y el motor se aparta un instante
       if (this.snaps.length) go(this.snaps[Math.random() * this.snaps.length | 0], .8 + Math.random() * .3, a * .8); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - .6 * p.size, t, .004); d.setTargetAtTime(1, t + .04, .03);
@@ -46,18 +46,18 @@ export class EngineSound {
 // Salida propia del coche: compresor, algo de presencia (los altavoces pequeños no dan graves) y volumen, sin pelearse con viento y ruedas
 export function carBus(c, dest) {
   const i = c.createGain(), k = c.createDynamicsCompressor(), p = c.createBiquadFilter(), g = c.createGain(); i.gain.value = .8; k.threshold.value = -14; p.type = 'peaking'; p.frequency.value = 2000; p.Q.value = .6; p.gain.value = 4; g.gain.value = 1.5;
-  i.connect(k).connect(p).connect(g).connect(dest); return i;
+  i.connect(k).connect(p).connect(g).connect(dest); i.level = (v = 1) => { g.gain.value = 1.5 * v; return i; }; return i;
 }
 
 export class Audio {
   constructor() { this.on = true; this.base = new URL('../assets/snd/', import.meta.url).href; this.bank = {}; }
   // Cada coche trae su grabación: <nombre>.wav y <nombre>.json
-  use(name, loud) {
-    if (this.name === name) return; this.name = name; this.loud = loud;
+  use(name, loud, vol) {
+    if (this.name === name) return; this.name = name; this.loud = loud; this.vol = vol;
     const p = this.bank[name] ??= Promise.all([fetch(`${this.base}${name}.wav`).then((r) => r.arrayBuffer()), fetch(`${this.base}${name}.json`).then((r) => r.json())]).catch((e) => { console.warn('Sin grabaciones de motor, se usa el sintetizado', e); delete this.bank[name]; return null; });
     p.then(() => this._engine());
   }
-  async _engine() { if (!this.c || !this.name || this.playing === this.name) return; const n = this.name, d = await this.bank[n]; if (n !== this.name || this.playing === n) return; this.eng?.stop(); this.eng = d ? new EngineSound(this.c, d[0], d[1], this.carOut, this.loud, this.master) : null; this.playing = d ? n : ''; }
+  async _engine() { if (!this.c || !this.name || this.playing === this.name) return; const n = this.name, d = await this.bank[n]; if (n !== this.name || this.playing === n) return; this.eng?.stop(); this.eng = d ? new EngineSound(this.c, d[0], d[1], this.carOut.level(this.vol), this.loud, this.master) : null; this.playing = d ? n : ''; }
   fire(p) { if (this.c && this.eng) this.eng.fire(p); }
   start() {
     if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), out = this.out = c.createGain(); out.gain.value = .65; const master = this.master = c.createGain(); master.gain.value = this.on ? 1 : 0;
