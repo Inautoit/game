@@ -10,7 +10,7 @@ export class EngineSound {
     this.bus = c.createGain(); this.bus.gain.value = 1; this.low = F('lowshelf', 170, 5); this.lp = F('lowpass', 7000); const sh = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) cu[i] = Math.tanh((i / 512 - 1) * 1.7) / 1.1; sh.curve = cu; sh.oversample = '2x';
     this.bus.connect(sh).connect(this.low).connect(this.lp).connect(this.duck = c.createGain()).connect(out);
     // petardazos: directo más un rebote breve en la montaña
-    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct); this.brapLp.connect(dl);      // el brap grabado lleva su propio volumen
+    this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); const dl = c.createDelay(1), dg = c.createGain(), df = F('lowpass', 1500); dl.delayTime.value = .21; dg.gain.value = .22; this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);      // el brap grabado lleva su propio volumen y va sin eco: repetido parecía otro cambio
     this.popLp.connect(dl).connect(df).connect(dg).connect(out); const d2 = c.createDelay(1), g2 = c.createGain(); d2.delayTime.value = .17; g2.gain.value = .5; dg.connect(d2).connect(g2).connect(out);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop);
@@ -35,10 +35,10 @@ export class EngineSound {
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
-    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (.25 + .75 * p.size), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
+    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.loud ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
     const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
     if (this.loud) {                                                 // chasquido propio encima y el motor se aparta un instante
-      if (this.snaps.length) go(this.snaps[Math.random() * this.snaps.length | 0], .8 + Math.random() * .3, a * .8); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.4, t, .004); d.setTargetAtTime(1, t + .04, .03);
+      if (this.snaps.length) go(this.snaps[Math.random() * this.snaps.length | 0], .8 + Math.random() * .3, a * .8); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - .6 * p.size, t, .004); d.setTargetAtTime(1, t + .04, .03);
     }
   }
 }

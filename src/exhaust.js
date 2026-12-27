@@ -3,6 +3,14 @@
 // da un golpe seco en cada subida de marcha a fondo y tabletea contra el corte de inyección.
 // Con reprogramación (tuned), cada subida con gas corta el encendido y suelta una ráfaga cerrada rematada con un estallido: brap.
 // car.s.crackle: 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
+// Dibujos del petardeo reprogramado: dado el golpe i de n (y dónde cae el distinto, m), si suena alto.
+const DRAW = {
+  bajos: () => false, altos: () => true,
+  unAlto: (i, n, m) => i === m, unBajo: (i, n, m) => i !== m,
+  altosBajos: (i, n, m) => i < m, bajosAltos: (i, n, m) => i >= m,
+  tandas: (i, n, m, g) => (i / g | 0) % 2 === 0, alterna: (i) => i % 2 === 0,
+};
+const MOOD = [['bajos', 'bajos', 'bajos', 'unAlto'], ['tandas', 'alterna', 'altosBajos', 'bajosAltos', 'unAlto', 'unBajo'], ['altos', 'altos', 'unBajo', 'altosBajos', 'tandas']];   // pocas, medias y muchas vueltas
 export class Exhaust {
   constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = 0; this.out = []; this.tuned = true; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
@@ -13,16 +21,23 @@ export class Exhaust {
       if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
         const size = Math.min(1, .3 + .75 * car.thr * r + .1 * R()), len = .07 + .045 * size; this.q.push({ t: 0, size, bang: true, brap: len });   // solo sonido, sin llamas
       } else if (car.gear > this.gear && this.gear > 0 && car.thr > .55 && r > .55) { this.q.push({ t: .02, size: .65 + .35 * R(), bang: true }); if (R() < .55) this.q.push({ t: .10 + .05 * R(), size: .4 * R() + .2 }); }
-      else if (car.gear < this.gear && car.gear > 0 && thr < .3 && r > .4 && this.heat > .12) for (let i = 0, n = 1 + (R() * 3 | 0); i < n; i++) this.q.push({ t: .06 + i * .07 + R() * .05, size: Math.min(1, (.3 + .4 * R()) * K), bang: K > 1 && R() < .35 });
+      else if (car.gear < this.gear && car.gear > 0 && thr < .3 && r > .4 && this.heat > .12) for (let i = 0, n = 1 + (R() * 3 | 0); i < n; i++) this.q.push({ t: .06 + i * .07 + R() * .05, size: K > 1 ? (.15 + .85 * R()) * Math.min(1, r * 1.1) : .3 + .4 * R(), bang: K > 1 && R() < .25 });
       this.gear = car.gear;
     }
     if (this.thr > .45 && thr < .15) this.armed = .35; this.thr += (thr - this.thr) * Math.min(1, dt * 9); if (this.armed > 0) this.armed -= dt;
     if (this.armed > 0 && thr < .15 && r > .42 / K ** .5 && this.heat > .28 / K && this.cool <= 0) {
-      this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (K > 1 || R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
-      while (t < len) { const f = 1 - t / len; this.q.push({ t, size: Math.min(1, (.25 + .75 * R() ** (1.6 / K)) * (.45 + .55 * f ** (1 / K)) * (K > 1 ? 1.15 : 1)), bang: K > 1 && R() < .22 }); if (R() < .3) this.q.push({ t: t + .028 + .02 * R(), size: .3 + .3 * R() }); t += (.035 + .13 * R() ** 1.4) / (.35 + .65 * f); }
+      this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
+      while (t < len) { const f = 1 - t / len; this.q.push({ t, size: (.25 + .75 * R() ** 1.6) * (.45 + .55 * f) }); if (R() < .3) this.q.push({ t: t + .028 + .02 * R(), size: .3 + .3 * R() }); t += (.035 + .13 * R() ** 1.4) / (.35 + .65 * f); } }
     }
     if (car.cut > 0 && thr > .6 && this.cool < .5) { this.cool = .58 + .06 * R(); this.q.push({ t: 0, size: .5 + .4 * R(), bang: R() < .3 }); }
-    if (thr > .35) this.q = this.q.filter((p) => p.bang || p.t < .03);
+    if (thr > .35) this.q = this.q.filter((p) => (p.bang && !p.lift) || p.t <= 0);
     for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } if (out.length) this.q = this.q.filter((p) => p.t > 0); return out;
+  }
+  // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.
+  _crackle(r, len, t) {
+    const R = this.rnd, L = Math.max(0, Math.min(1, (r - .4) / .55)), set = MOOD[L < .34 ? 0 : L < .7 ? 1 : 2], at = []; let d = set[R() * set.length | 0]; if (d === this.draw) d = set[R() * set.length | 0]; this.draw = d;
+    while (t < len) { at.push(t); t += (.045 + .15 * R() ** 1.3) / (.45 + .55 * (1 - t / len)); }
+    const n = at.length, m = Math.round(n * (.25 + .5 * R())), g = 2 + (R() * 3 | 0);
+    at.forEach((t, i) => { const hi = DRAW[d](i, n, m, g); this.q.push({ t, size: hi ? (.62 + .38 * L) * (.85 + .15 * R()) : (.10 + .16 * L) * (.7 + .6 * R()), bang: hi && R() < .3, lift: true }); });
   }
 }
