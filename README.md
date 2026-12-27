@@ -1,61 +1,48 @@
-# Open Drive 3D 🏎️
+# Alta Montaña
 
-Juego de coches **3D de mundo abierto** para navegador (PC y móvil).
-Conduce libremente por una ciudad con carreteras, edificios y árboles,
-con cámara en tercera persona.
+Juego web 3D de mundo abierto: carreteras de montaña, tráfico y un coche con física realista.
+Funciona en ordenador, móvil y mando. Hecho con [Three.js](https://threejs.org/), sin compilación.
 
-Hecho con [Three.js](https://threejs.org/). Sin instalación ni build: se
-abre directamente en el navegador.
+## Controles
 
-## Cómo jugar
-
-### PC (teclado)
 | Tecla | Acción |
-|-------|--------|
-| `W` / `↑` | Acelerar |
-| `S` / `↓` | Frenar / marcha atrás |
-| `A` / `←` | Girar a la izquierda |
-| `D` / `→` | Girar a la derecha |
+|---|---|
+| `W A S D` o flechas | Conducir |
 | `Espacio` | Freno de mano |
+| `C` | Cambiar de cámara (persecución, lejana, capó, conductor) |
+| `M` | Mapa y viaje rápido |
+| `R` | Volver a la carretera |
+| `H` / `L` / `T` / `N` | Claxon / luces / hora del día / sonido |
+| `Esc` | Pausa y ajustes |
 
-### Móvil (táctil)
-Botones en pantalla: flechas de dirección (izquierda) y acelerar/frenar
-(derecha). Aparecen automáticamente en dispositivos táctiles.
+En pantallas táctiles aparecen el volante y los pedales. Arrastrar gira la vista.
 
 ## Ejecutar en local
-
-Necesitas servir los archivos por HTTP (los módulos ES no funcionan con
-`file://`). Con Python:
 
 ```bash
 python3 -m http.server 8000
 ```
 
-Luego abre <http://localhost:8000> en el navegador.
+Abre <http://localhost:8000>. Parámetros útiles: `?q=low|medium|high`, `?t=day|sunset|night`, `?auto` (piloto automático).
 
 ## Estructura
 
 ```
-index.html      Página y HUD
-styles.css      Estilos e interfaz táctil
-src/
-  main.js       Escena, luces, cámara, bucle del juego
-  car.js        Coche + físicas de conducción
-  world.js      Mundo procedural (carreteras, edificios, árboles)
-  input.js      Entrada de teclado y táctil
-assets/         Modelos 3D (.glb) — ver assets/README.md
+src/main.js        arranque, cámaras, choques, bucle e interfaz
+src/vehicle.js     física: suspensión, neumáticos, motor, cambio, ABS/TC/ESC
+src/carbody.js     carrocerías procedurales del jugador y del tráfico
+src/traffic.js     conductores: distancia, curvas, cruces, luces
+src/terrain.js     terreno con nivel de detalle y lago
+src/roads.js       red de carreteras, quitamiedos y señales
+src/vegetation.js  bosque y hierba
+src/village.js  src/sky.js  src/cockpit.js  src/hud.js  src/input.js  src/audio.js
+tools/build-map.mjs         genera assets/map (relieve, erosión y carreteras)
+tools/prepare_textures.py   genera assets/tex
+tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs
 ```
 
-## Añadir tu coche 3D
+`src/car.js` y `src/world.js` son del prototipo de ciudad anterior y ya no se usan.
 
-Exporta tu modelo como `assets/car.glb` y el juego lo usará
-automáticamente. Detalles en [`assets/README.md`](assets/README.md).
+## Créditos
 
-## Próximas mejoras posibles
-
-- Coche importado con materiales reales
-- Tráfico y peatones
-- Minimapa
-- Sonido de motor
-- Objetos coleccionables / misiones
-- Día/noche y farolas
+Texturas y cielos de [Poly Haven](https://polyhaven.com) (CC0). Three.js, licencia MIT.

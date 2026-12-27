@@ -1,0 +1,17 @@
+<!doctype html><meta charset=utf8><style>body{margin:0}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three.module.js","three/addons/":"../vendor/addons/"}}</script>
+<script type=module>
+import * as THREE from 'three';
+import { VehicleModel } from '../src/carbody.js'; import { G } from '../src/util.js';
+const q=new URLSearchParams(location.search), t=q.get('t')||'sport', a=+(q.get('a')||35)*Math.PI/180, d=+(q.get('d')||6.2), y=+(q.get('y')||1.5);
+const r=new THREE.WebGLRenderer({antialias:true,preserveDrawingBuffer:true});r.setSize(innerWidth,innerHeight);r.toneMapping=THREE.ACESFilmicToneMapping;document.body.append(r.domElement);
+const s=new THREE.Scene(), c=new THREE.PerspectiveCamera(32,innerWidth/innerHeight,.1,2000);
+const sky=await new THREE.TextureLoader().loadAsync('../assets/tex/sky_day.jpg');sky.colorSpace=THREE.SRGBColorSpace;
+const dome=new THREE.Mesh(new THREE.SphereGeometry(900,48,32),new THREE.ShaderMaterial({side:THREE.BackSide,uniforms:{t:{value:sky}},vertexShader:'varying vec3 v;void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',fragmentShader:'uniform sampler2D t;varying vec3 v;void main(){vec3 d=normalize(v);vec2 u=vec2(atan(d.z,d.x)/6.28318+.5,1.-(.5-asin(d.y)/3.14159)/.5625);vec3 c=texture2D(t,u).rgb;c=c/(1.02-.9*max(c.r,max(c.g,c.b)));if(d.y<0.)c=vec3(.12,.13,.1);gl_FragColor=vec4(c,1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}'}));
+s.add(dome);const pm=new THREE.PMREMGenerator(r);s.environment=pm.fromScene(s,0,.1,3000).texture;
+const sun=new THREE.DirectionalLight(0xfff0dd,3);sun.position.set(5,7,4);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-7,right:7,top:7,bottom:-7});r.shadowMap.enabled=true;s.add(sun);
+const g=new THREE.Mesh(new THREE.CircleGeometry(40,40),new THREE.MeshStandardMaterial({color:0x444444}));g.rotation.x=-Math.PI/2;g.receiveShadow=true;s.add(g);
+const t0=performance.now(),m=new VehicleModel(t,1,s);console.log('build',t,(performance.now()-t0|0)+'ms',m.body.geometry.index.count/3|0,'tris');
+m.setColor(0,q.get('c')||'#9c1016');m.set(0,new THREE.Matrix4(),[0,0,0,0].map((_,i)=>({y:0,steer:i<2?.25:0,spin:.4})));m.setLight(0,+(q.get('l')||0),+(q.get('b')||0),0,0);m.flush();
+c.position.set(Math.sin(a)*d,y,Math.cos(a)*d);c.lookAt(0,.6,0);r.render(s,c);window.ready=1;
+</script>

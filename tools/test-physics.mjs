@@ -1,0 +1,15 @@
+// Prueba de la física sin navegador: node tools/test-physics.mjs
+import { register } from 'module';
+register('data:text/javascript,' + encodeURIComponent(`export function resolve(s,c,n){return s==='three'?{url:'${new URL('../vendor/three.module.js', import.meta.url)}',shortCircuit:true}:n(s,c)}`), import.meta.url);
+const { Vehicle } = await import('../src/vehicle.js');
+let fail = 0; const ok = (n, v, a, b, u) => { const g = v >= a && v <= b; if (!g) fail++; console.log(g ? 'ok  ' : 'MAL ', n.padEnd(34), v.toFixed(2), u, `(${a}..${b})`); };
+const flat = Object.assign(() => 0, { kind: () => 0 }), mk = (g = flat) => { const c = new Vehicle(g); c.reset(0, 0, 0); return c; }, dt = 1 / 60, C = (o) => ({ thr: 0, brk: 0, steer: 0, hand: false, ...o });
+const run = (c, t, f) => { for (let i = 0; i < t * 60; i++) { c.update(dt, C(f)); } return c; };
+{ const c = run(mk(), 3, {}); ok('reposo: altura del chasis', c.pos.y, .42, .56, 'm'); ok('reposo: deriva', Math.hypot(c.pos.x, c.pos.z), 0, .05, 'm'); ok('reposo: carga total', c.wheels.reduce((s, w) => s + w.load, 0) / 9.81 / c.m, .97, 1.03, 'x peso'); }
+{ const c = run(mk(), 1, {}); let t = 0; while (c.speed < 100 / 3.6 && t < 20) { c.update(dt, C({ thr: 1 })); t += dt; } ok('0-100 km/h', t, 3.6, 6, 's'); run(c, 50, { thr: 1 }); ok('velocidad punta', c.speed * 3.6, 225, 290, 'km/h'); ok('marcha a tope', c.gear, 5, 6, ''); ok('desvío en recta', Math.abs(c.pos.x), 0, 1, 'm'); }
+{ const c = run(mk(), 1, {}); while (c.speed < 100 / 3.6) c.update(dt, C({ thr: 1 })); const z = c.pos.z; let t = 0; while (c.speed > .3 && t < 9) { c.update(dt, C({ brk: 1 })); t += dt; } ok('frenada 100-0', c.pos.z - z, 32, 48, 'm'); run(c, 2, { brk: 1 }); ok('luego marcha atrás', c.speed, -14, -2, 'm/s'); }
+for (const [v, st] of [[15, .7], [25, .6], [33, 1]]) { const c = mk(); c.reset(0, 0, 0, v); c.gear = 4; let g = 0, n = 0; for (let i = 0; i < 240; i++) { c.update(dt, C({ steer: st, thr: .35 })); if (i > 120) { g += Math.abs(c.w.y * c.v.length()) / 9.81; n++; } } g /= n; /* media en régimen estable */ ok(`curva a ${v * 3.6 | 0} km/h: g lateral`, g, .5, 1.12, 'g'); const l = c._.a.set(0, 0, 1).applyQuaternion(c.q), beta = Math.acos(Math.min(1, (l.x * c.v.x + l.z * c.v.z) / Math.hypot(c.v.x, c.v.z))) * 57.3; ok('   ángulo de deriva', beta, 0, 14, 'º'); ok('   vertical (no vuelca)', c._.u.y, .97, 1, ''); }
+{ const c = mk(); c.reset(0, 0, 0, 18); let b = 0; for (let i = 0; i < 70; i++) { c.update(dt, C({ steer: 1, hand: i > 12 })); const f = c.heading, d = Math.atan2(c.v.x, c.v.z); b = Math.max(b, Math.abs(Math.atan2(Math.sin(f - d), Math.cos(f - d))) * 57.3); } ok('freno de mano: derrape', b, 18, 180, 'º'); }
+{ const hill = Object.assign((x, z) => z * .12, { kind: () => 0 }), c = mk(hill); run(c, 1, { brk: 0 }); const z = c.pos.z; run(c, 4, {}); ok('parado en cuesta del 12 %', Math.abs(c.pos.z - z), 0, 1.0, 'm'); run(c, 10, { thr: 1 }); ok('subiendo la cuesta 10 s', c.speed * 3.6, 90, 190, 'km/h'); }
+{ const c = mk(); c.reset(0, 0, 0, 20); c.pos.y += 1.5; run(c, 4, { thr: .3 }); ok('salto de 1,5 m: queda derecho', c._.u.y, .98, 1, ''); }
+process.exit(fail ? 1 : 0);

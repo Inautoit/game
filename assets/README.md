@@ -1,3 +1,6 @@
+> **Nota:** el juego actual genera el coche por código y no carga `car.glb`. Lo que sigue describe el prototipo anterior.
+> `map/` y `tex/` se generan con los scripts de `tools/`; texturas de Poly Haven (CC0).
+
 # Assets 3D
 
 Aquí van los modelos 3D que exportes (por ejemplo desde Claude).

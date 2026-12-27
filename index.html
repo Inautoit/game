@@ -1,53 +1,60 @@
 <!DOCTYPE html>
 <html lang="es">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="theme-color" content="#0b1020" />
-  <title>Open Drive 3D</title>
-  <link rel="stylesheet" href="./styles.css" />
-
-  <!-- Three.js vendored en el repo (sin CDN): funciona offline y directo en el navegador -->
-  <script type="importmap">
-  {
-    "imports": {
-      "three": "./vendor/three.module.js",
-      "three/addons/": "./vendor/addons/"
-    }
-  }
-  </script>
+<meta charset="utf-8">
+<title>Open Drive: Alta Montaña</title>
+<meta name="claude:search" content="Juego de conducción 3D de mundo abierto por carreteras de montaña con tráfico. Se conduce un coche deportivo con física realista entre horquillas, bosques, un lago y un pueblo alpino, de día, al atardecer o de noche, y se buscan miradores en el mapa. Simulador de coches, free roam, open world driving game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#1a2229">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="./styles.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three.module.js", "three/addons/": "./vendor/addons/" } }</script>
 </head>
-<body>
-  <canvas id="game"></canvas>
+<body data-mode="loading">
+<canvas id="game" tabindex="-1" aria-label="Vista del juego"></canvas>
 
-  <!-- HUD -->
-  <div id="hud">
-    <div class="speedo">
-      <span id="speed">0</span><small>km/h</small>
-    </div>
-    <div class="hint" id="hint">
-      <strong>PC:</strong> W/S acelerar · A/D girar · Espacio freno de mano
-    </div>
+<section id="hud" aria-hidden="true">
+  <div class="place"><b id="road"></b><span id="alt"></span><span id="vcount"></span></div>
+  <canvas id="mini" title="Abrir el mapa"></canvas>
+  <div class="speed"><canvas id="tach"></canvas><div><b id="kmh">0</b><span>km/h</span><i id="gear">N</i></div></div>
+  <div class="tools"><button id="bcam">Cámara</button><button id="breset">A la carretera</button><button id="bpause">Pausa</button></div>
+</section>
+<div id="toast" role="status"><b></b><span></span></div>
+
+<section id="touch" aria-hidden="true">
+  <div id="steer"><span>◄</span><i id="knob"></i><span>►</span></div>
+  <button id="hbrake">Freno de mano</button><button id="brake">Freno</button><button id="gas">Gas</button>
+</section>
+
+<section id="menu">
+  <h1>Alta Montaña</h1>
+  <p>Mundo libre, tráfico real y 26 kilómetros de puertos, horquillas y miradores.</p>
+  <h2>Color del coche</h2><div id="colors"></div>
+  <h2>Hora</h2><div class="seg times"></div>
+  <button id="start" class="main">Conducir</button>
+  <dl class="keys"><dt>W A S D</dt><dd>conducir, también con las flechas</dd><dt>Espacio</dt><dd>freno de mano</dd><dt>C</dt><dd>cambiar de cámara</dd><dt>M</dt><dd>mapa y viaje rápido</dd><dt>R</dt><dd>volver a la carretera</dd></dl>
+</section>
+
+<section id="pause">
+  <div>
+    <h2 class="big">Pausa</h2>
+    <button id="resume" class="main">Seguir conduciendo</button>
+    <div class="row"><button id="preset">Volver a la carretera</button><button id="tomenu">Ir al inicio</button></div>
+    <h2>Hora</h2><div class="seg times"></div>
+    <label>Tráfico <output id="denval"></output><input id="density" type="range" min="0" max="100" step="10"></label>
+    <label>Calidad gráfica<select class="quality" id="quality"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
+    <label class="chk"><input id="assist" type="checkbox"> Ayudas a la conducción (ABS, tracción y estabilidad)</label>
+    <label class="chk"><input id="sound" type="checkbox" checked> Sonido</label>
+    <p class="more">También: H claxon, L luces, T cambia la hora, N silencia. Arrastra para mirar alrededor. Funciona con mando.</p>
   </div>
+</section>
 
-  <!-- Controles táctiles (solo visibles en móvil) -->
-  <div id="touch-controls">
-    <div class="pad pad-left">
-      <button class="tbtn" data-key="left">◀</button>
-      <button class="tbtn" data-key="right">▶</button>
-    </div>
-    <div class="pad pad-right">
-      <button class="tbtn gas" data-key="up">▲</button>
-      <button class="tbtn brake" data-key="down">▼</button>
-    </div>
-  </div>
+<section id="map">
+  <canvas id="bigmap" aria-label="Mapa de la sierra"></canvas>
+  <div class="maphead"><b>Toca un mirador o una carretera para viajar allí</b><button id="closemap">Cerrar</button></div>
+</section>
 
-  <!-- Pantalla de carga -->
-  <div id="loading">
-    <div class="spinner"></div>
-    <p>Cargando mundo…</p>
-  </div>
-
-  <script type="module" src="./src/main.js"></script>
+<div id="loading"><h1>Alta Montaña</h1><div class="track"><i id="bar"></i></div><p id="loadmsg">Descargando el paisaje</p></div>
+<script type="module" src="./src/main.js"></script>
 </body>
 </html>
