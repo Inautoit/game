@@ -3,7 +3,7 @@
 // da un golpe seco en cada subida de marcha a fondo y tabletea contra el corte de inyección.
 // Con reprogramación (tuned), cada subida con gas corta el encendido y suelta una ráfaga cerrada rematada con un estallido: brap.
 // Con cambio de convertidor (car.s.glide) no hay golpe al subir de marcha: así suena en la grabación del Challenger.
-// car.s.crackle: 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
+// car.s.crackle: 0 sin petardazos (el Challenger no los tiene en su grabación); 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
 // Dibujos del petardeo reprogramado: dado el golpe i de n (y dónde cae el distinto, m), si suena alto.
 const DRAW = {
   bajos: () => false, altos: () => true,
@@ -16,7 +16,7 @@ export class Exhaust {
   constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = 0; this.out = []; this.tuned = true; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
   update(dt, car) {
-    const R = this.rnd, out = this.out; out.length = 0; const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle || 1; this.cool -= dt;
+    const R = this.rnd, out = this.out; out.length = 0; const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
       if (car.s.glide && car.gear > this.gear); else if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
