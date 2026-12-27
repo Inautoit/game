@@ -1,33 +1,9 @@
 #!/usr/bin/env python3
-"""Aligera el BMW M4 Competition de Ricy (@ngon_3d) para el juego: python3 -I tools/build-m4.py m4-competition.glb
+"""Aligera el BMW M4 Competition de Ricy (@ngon_3d) para el juego: python3 tools/build-m4.py m4-competition.glb
 Escala a metros (+z adelante, +x izquierda, y=0 el suelo), funde las 200 piezas en unas pocas mallas, separa
 ruedas, pinzas y volante, y junta las texturas en un atlas. Escribe assets/car/m4.glb. Necesita numpy y pillow."""
-import io, json, os, struct, sys
-import numpy as np
-from PIL import Image, ImageDraw, ImageFont
-
-CT = {5120: np.int8, 5121: np.uint8, 5122: np.int16, 5123: np.uint16, 5125: np.uint32, 5126: np.float32}
-NC = {'SCALAR': 1, 'VEC2': 2, 'VEC3': 3, 'VEC4': 4}
-raw = open(sys.argv[1], 'rb').read(); jl = struct.unpack('<I', raw[12:16])[0]; g = json.loads(raw[20:20 + jl]); buf = raw[28 + jl:]
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'assets', 'car', 'm4.glb')
-
-def acc(i):
-    a = g['accessors'][i]; v = g['bufferViews'][a['bufferView']]; t = CT[a['componentType']]; c = NC[a['type']]
-    o = v.get('byteOffset', 0) + a.get('byteOffset', 0); st = v.get('byteStride') or t().itemsize * c
-    return np.ndarray((a['count'], c), t, buf, o, (st, t().itemsize)).copy()
-def image(t):
-    v = g['bufferViews'][g['images'][g['textures'][t]['source']]['bufferView']]; o = v.get('byteOffset', 0)
-    return Image.open(io.BytesIO(buf[o:o + v['byteLength']])).convert('RGB')
-def local(n):
-    if 'matrix' in n: return np.array(n['matrix']).reshape(4, 4).T
-    x, y, z, w = n.get('rotation', [0, 0, 0, 1]); M = np.eye(4)
-    R = np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)], [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)], [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
-    M[:3, :3] = R * np.array(n.get('scale', [1, 1, 1])); M[:3, 3] = n.get('translation', [0, 0, 0]); return M
-def walk(i, P):
-    n = g['nodes'][i]; M = P @ local(n)
-    if 'mesh' in n:
-        for p in g['meshes'][n['mesh']]['primitives']: yield n['name'].split('_Material')[0].replace(' ', '_'), p, M
-    for c in n.get('children', []): yield from walk(c, M)
+from PIL import ImageDraw, ImageFont
+from carglb import *
 
 parts = []
 for r in g['scenes'][0]['nodes']:
@@ -50,7 +26,6 @@ SLOT = {6: (0, 0, 512, 512), 5: (512, 0, 256, 256), 7: (768, 0, 128, 64), 8: (51
 atlas = Image.new('RGB', (1024, 768))
 for t, (x, y, w, h) in SLOT.items(): atlas.paste((plate() if t == 8 else image(t)).resize((w, h), Image.LANCZOS), (x, y))
 carbon = image(1).resize((256, 256), Image.LANCZOS)
-def jpg(im): b = io.BytesIO(); im.save(b, 'JPEG', quality=88, subsampling=0); return b.getvalue()
 
 # --- materiales: cada pieza va a una malla y lleva color, rugosidad y metal en el vértice ---
 MAT = {int(m['name'].split('_')[1]): m for m in g['materials']}
@@ -80,52 +55,7 @@ for name, m, P, N, uv, I in parts:
     if c == 'atlas': col, ro, me = [1, 1, 1], .35 if t in (5, 6) else .6, .8 if t == 6 else 0
     elif c == 'carbon': col, ro, me = [.75] * 3, .3, .3
     else: col, ro, me = tint(m)
-    n = len(P); q = groups.setdefault((grp, c), [[], [], [], [], [], 0]); q[0].append(P); q[1].append(N); q[2].append(uv); q[3].append(np.tile(np.array([*col, 1.]), (n, 1))); q[4].append(I + q[5]); q[5] += n
-    q.append((n, ro, me))
+    add(groups, grp, c, P, N, uv, col, ro, me, I)
 
-# --- escritura ---
-G2 = {'asset': {'version': '2.0', 'generator': 'tools/build-m4.py', 'extras': {'title': '2021 BMW M4 Competition', 'author': 'Ricy (@ngon_3d)', 'source': 'https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645', 'license': 'CC BY 4.0, según el archivo original', 'changes': 'escalado, piezas fundidas, materiales y texturas simplificados'}},
-      'extensionsUsed': ['KHR_mesh_quantization'], 'extensionsRequired': ['KHR_mesh_quantization'], 'scene': 0, 'scenes': [{'nodes': [0]}], 'nodes': [{'name': 'm4', 'children': []}], 'meshes': [], 'materials': [], 'accessors': [], 'bufferViews': [], 'buffers': [{}],
-      'images': [], 'textures': [], 'samplers': [{'wrapS': 10497, 'wrapT': 10497, 'minFilter': 9987, 'magFilter': 9729}]}
-blob = bytearray()
-def view(b, target=None, stride=None):
-    while len(blob) % 4: blob.append(0)
-    v = {'buffer': 0, 'byteOffset': len(blob), 'byteLength': len(b)}; blob.extend(b)
-    if target: v['target'] = target
-    if stride: v['byteStride'] = stride
-    G2['bufferViews'].append(v); return len(G2['bufferViews']) - 1
-def put(a, ct, ty, norm=False, idx=False, mm=False):
-    a = np.ascontiguousarray(a); n = NC[ty]; d = {'bufferView': view(a.tobytes(), 34963 if idx else 34962, None if idx else a.itemsize * a.shape[1]), 'componentType': ct, 'count': a.size if idx else len(a), 'type': ty}
-    if norm: d['normalized'] = True
-    if mm: d['min'] = a.min(0).tolist(); d['max'] = a.max(0).tolist()
-    G2['accessors'].append(d); return len(G2['accessors']) - 1
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-for im, name in ((atlas, 'm4_atlas.jpg'), (carbon, 'm4_carbon.jpg')):   # sueltas: las incrustadas necesitan URL blob:, que algunas páginas bloquean
-    open(os.path.join(os.path.dirname(OUT), name), 'wb').write(jpg(im)); G2['images'].append({'uri': name}); G2['textures'].append({'source': len(G2['images']) - 1, 'sampler': 0})
-mats = {}; nodes = {}; tris = verts = 0
-place = {'wheelL': [hubL[0], R, hubL[2]], 'wheelR': [hubR[0], R, hubR[2]], 'steer': sc.tolist()}
-for (grp, c), q in sorted(groups.items()):
-    P, N, U, C = (np.concatenate(q[i]).astype(np.float64) for i in range(4)); I = np.concatenate(q[4]); rm = np.concatenate([np.tile([ro, me], (n, 1)) for n, ro, me in q[6:]])
-    pi = np.round(P, 5).astype(np.float32); ni = np.pad(np.round(N * 32767).clip(-32767, 32767).astype(np.int16), ((0, 0), (0, 1))); ci = np.round(C * 65535).astype(np.uint16); ri = np.round(rm * 65535).astype(np.uint16); ui = U.astype(np.float32)
-    if c not in ('atlas', 'carbon'): ui[:] = 0
-    key = np.concatenate([x.view(np.uint8).reshape(len(P), -1) for x in (pi, ni, ci, ri, ui)], 1); key = np.ascontiguousarray(key).view(np.dtype((np.void, key.shape[1]))).ravel(); _, first, inv = np.unique(key, return_index=True, return_inverse=True)
-    I = inv.reshape(-1)[I]; I = I[(I[:, 0] != I[:, 1]) & (I[:, 1] != I[:, 2]) & (I[:, 0] != I[:, 2])]; order = np.full(len(first), -1); u, f = np.unique(I.ravel(), return_index=True); u = u[np.argsort(f)]; order[u] = np.arange(len(u)); I = order[I]; sel = first[u]
-    n = len(sel); tris += len(I); verts += n; at = {'POSITION': put(pi[sel], 5126, 'VEC3', mm=True)}
-    G2['accessors'].append({'bufferView': view(ni[sel].tobytes(), 34962, 8), 'componentType': 5122, 'count': n, 'type': 'VEC3', 'normalized': True}); at['NORMAL'] = len(G2['accessors']) - 1
-    if c in ('solid', 'atlas', 'carbon'): at['COLOR_0'] = put(ci[sel], 5123, 'VEC4', True); at['_RM'] = put(ri[sel], 5123, 'VEC2', True)
-    if c in ('atlas', 'carbon'): at['TEXCOORD_0'] = put(ui[sel], 5126, 'VEC2')
-    if c not in mats:
-        mats[c] = len(G2['materials']); m = {'name': c, 'doubleSided': True, 'pbrMetallicRoughness': {}}
-        if c in ('atlas', 'carbon'): m['pbrMetallicRoughness']['baseColorTexture'] = {'index': 0 if c == 'atlas' else 1}
-        G2['materials'].append(m)
-    small = n < 65536; G2['meshes'].append({'name': f'{grp}_{c}', 'primitives': [{'attributes': at, 'indices': put(I.astype(np.uint16 if small else np.uint32).ravel(), 5123 if small else 5125, 'SCALAR', idx=True), 'material': mats[c]}]})
-    if grp not in nodes: nodes[grp] = len(G2['nodes']); G2['nodes'].append({'name': grp, 'children': []}); G2['nodes'][0]['children'].append(nodes[grp])
-    G2['nodes'].append({'name': f'{grp}_{c}', 'mesh': len(G2['meshes']) - 1}); G2['nodes'][nodes[grp]]['children'].append(len(G2['nodes']) - 1)
-    print(f'{grp:9} {c:7} {len(I):6} triángulos {n:6} vértices')
-G2['nodes'][0]['extras'] = {'R': round(float(R), 4), 'front': round(float(front), 4), 'rear': round(float((hubL[2] + hubR[2]) / 2), 4), 'track': [round(float((center('Rim')[0] - center('Rim002')[0]) / 2), 4), round(float((hubL[0] - hubR[0]) / 2), 4)], 'steer': sc.round(4).tolist(), 'steerAxes': SB.T.round(5).tolist()}
-print(G2['nodes'][0]['extras'])
-while len(blob) % 4: blob.append(0)
-G2['buffers'][0]['byteLength'] = len(blob); j = json.dumps(G2, ensure_ascii=False, separators=(',', ':')).encode(); j += b' ' * (-len(j) % 4)
-os.makedirs(os.path.dirname(OUT), exist_ok=True)
-with open(OUT, 'wb') as f: f.write(struct.pack('<4sII', b'glTF', 2, 28 + len(j) + len(blob)) + struct.pack('<I4s', len(j), b'JSON') + j + struct.pack('<I4s', len(blob), b'BIN\0') + blob)
-print(tris, 'triángulos,', verts, 'vértices,', os.path.getsize(OUT) // 1024, 'KB')
+write('m4', groups, {'atlas': atlas, 'carbon': carbon}, {'R': round(float(R), 4), 'front': round(float(front), 4), 'rear': round(float((hubL[2] + hubR[2]) / 2), 4), 'track': [round(float((center('Rim')[0] - center('Rim002')[0]) / 2), 4), round(float((hubL[0] - hubR[0]) / 2), 4)], 'steer': sc.round(4).tolist(), 'steerAxes': SB.T.round(5).tolist()},
+      {'title': '2021 BMW M4 Competition', 'author': 'Ricy (@ngon_3d)', 'source': 'https://sketchfab.com/3d-models/2021-bmw-m4-competition-d3f07b471d9f4a2c9a2acf79d88a3645', 'license': 'CC BY 4.0, según el archivo original', 'changes': 'escalado, piezas fundidas, materiales y texturas simplificados'})

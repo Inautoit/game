@@ -45,7 +45,7 @@ src/grade.js       acabado final: ACES, contraste, tonos y viñeta
 src/village.js  src/sky.js  src/cockpit.js  src/hud.js  src/input.js
 tools/build-map.mjs         genera assets/map (relieve, erosión y carreteras)
 tools/prepare_textures.py   genera assets/tex
-tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs m4
+tools/test-physics.mjs      pruebas de la física: node tools/test-physics.mjs m4|golf
 tools/build-m4.py           aligera el modelo original del M4 y escribe assets/car/m4.glb
 tools/build-sound-*.py       genera assets/snd
 ```
@@ -55,4 +55,4 @@ tools/build-sound-*.py       genera assets/snd
 ## Créditos
 
 Texturas y cielos de [Poly Haven](https://polyhaven.com) (CC0). Three.js, licencia MIT.
-Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY), Andreabarata (CC0). Detalle en [`assets/README.md`](assets/README.md).
+Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY), Andreabarata y EverydaySounds (CC0). Detalle en [`assets/README.md`](assets/README.md).

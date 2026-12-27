@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { patch, vertexMat, PROBE, PROBE_PARS } from './util.js';
 
-// Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py.
+// Coche del jugador hecho a partir de un modelo GLB preparado con tools/build-m4.py o tools/build-golf.py.
 // Ofrece las mismas funciones que VehicleModel, para una sola unidad.
 export class GltfCar {
   static async load(file, scene) {
@@ -16,11 +16,13 @@ export class GltfCar {
       solid: vertexMat({ side: THREE.DoubleSide }), atlas: vertexMat({ map: maps.atlas, side: THREE.DoubleSide }), carbon: vertexMat({ map: maps.carbon, side: THREE.DoubleSide }),
       glass: phys({ color: 0x050607, metalness: 0, roughness: .03, transparent: true, opacity: .62, depthWrite: false, side: THREE.DoubleSide, envMapIntensity: 1.2 }, 'gglass'),
       lens: phys({ color: 0x08090a, metalness: 0, roughness: .03, transparent: true, opacity: .22, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
+      rlens: phys({ color: 0x5a0306, metalness: 0, roughness: .04, transparent: true, opacity: .28, depthWrite: false, envMapIntensity: 1 }, 'gglass'),
       drl: new THREE.MeshStandardMaterial({ color: 0x999999, emissive: 0xdfeaff, roughness: .4 }), tail: new THREE.MeshStandardMaterial({ color: 0x500404, emissive: 0xff1206, roughness: .4 }), brake: new THREE.MeshStandardMaterial({ color: 0x500404, emissive: 0xff1a08, roughness: .4 }),
     };
+    for (const k of ['drl', 'tail', 'brake']) if (maps[k]) { M[k].map = M[k].emissiveMap = maps[k]; M[k].color.set(0xffffff); }          // luces con dibujo
     root.traverse((o) => {
       if (!o.isMesh) return; const k = o.material.name; o.material = M[k]; if (o.geometry.attributes._rm) o.geometry.setAttribute('aRM', o.geometry.attributes._rm);
-      o.frustumCulled = false; o.receiveShadow = true; o.castShadow = k !== 'glass' && k !== 'lens'; if (k === 'glass') o.renderOrder = 3; if (k === 'lens') o.renderOrder = 2;
+      o.frustumCulled = false; o.receiveShadow = true; o.castShadow = !/glass|lens/.test(k); if (k === 'glass') o.renderOrder = 3; if (/lens/.test(k)) o.renderOrder = 2;
     });
     const N = (n) => root.getObjectByName(n), g = this.group = new THREE.Group(); g.matrixAutoUpdate = false; g.add(N('body')); this.info = info;
     this.steer = new THREE.Group(); const [x, y, z] = info.steerAxes.map((a) => new THREE.Vector3(...a)); this.steer.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z)); this.steer.position.set(...info.steer); this.rim = N('steer'); this.steer.add(this.rim); g.add(this.steer);

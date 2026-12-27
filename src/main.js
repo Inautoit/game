@@ -15,13 +15,12 @@ import { VehicleModel } from './carbody.js';
 import { GltfCar } from './gltfcar.js';
 import { Vehicle } from './vehicle.js';
 import { Traffic } from './traffic.js';
-import { CARS as ALL } from './cars.js';
+import { CARS } from './cars.js';
 import { Exhaust } from './exhaust.js';
 import { Cockpit } from './cockpit.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
 import { Hud } from './hud.js';
-const CARS = Object.fromEntries(Object.entries(ALL).filter(([, c]) => !c.off));
 
 const $ = (i) => document.getElementById(i), store = { get: (k, d) => { try { return JSON.parse(localStorage.getItem('od.' + k)) ?? d; } catch { return d; } }, set: (k, v) => { try { localStorage.setItem('od.' + k, JSON.stringify(v)); } catch { /* sin almacenamiento */ } } };
 const qs = new URLSearchParams(location.search), touch = matchMedia('(pointer: coarse)').matches;

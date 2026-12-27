@@ -56,6 +56,8 @@ en el código.
 
 **Licencia por aclarar antes de publicar:** el archivo y ese repositorio indican CC BY 4.0, pero la página de Sketchfab muestra ahora CC BY-NC y el autor pide uso educativo. Hay que pedirle permiso antes de abrir el juego al público o ganar dinero con él.
 
+`golf.glb` lo genera `tools/build-golf.py` a partir de [2019 Volkswagen Golf R](https://sketchfab.com/3d-models/2019-volkswagen-golf-r-ae63f9a1b236480588bd2e8dcce7b7b2) de Ddiaz Design, descargado del repositorio público [NikolaDackovic/Car-multimedia-VW-Golf-VII](https://github.com/NikolaDackovic/Car-multimedia-VW-Golf-VII). Licencia [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/): citar al autor, sin uso comercial, y `golf.glb` con sus texturas se comparte con esa misma licencia. Cambios: escala, sin motor, piezas fundidas y simplificadas, materiales y texturas.
+
 ## Sonido (`snd/`)
 
 Cada coche tiene su banco, hecho con grabaciones reales de [Freesound](https://freesound.org).
