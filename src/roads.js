@@ -13,6 +13,9 @@ const RJ = 22;                  // hasta aquí llega la influencia de un cruce
 const TUNNELS = [
   [2, 1392, 1480, 'Túnel de la Fuente', 1], [2, 3040, 3220, 'Túnel del Puerto', 0], [6, 2460, 2920, 'Túnel de la Cara Este', 1],
   [0, 1482, 1572, 'Túnel del Lago', 0], [5, 2021, 2421, 'Túnel del Hayedo', 0], [7, 2050, 2160, 'Túnel del Barranco', 1],
+  [0, 575, 675, 'Túnel de la Orilla', 1], [1, 910, 1010, 'Túnel del Valle', 0], [2, 2420, 2520, 'Túnel del Balcón', 0], [3, 900, 1420, 'Túnel de la Cima', 0],
+  [4, 1370, 1475, 'Túnel del Collado', 1], [4, 2080, 2190, 'Túnel de la Peña', 0], [5, 700, 960, 'Túnel del Bosque', 1], [6, 1600, 1840, 'Túnel de la Umbría', 0],
+  [7, 2400, 2760, 'Túnel del Refugio', 0], [8, 300, 590, 'Túnel de la Sierra', 1], [8, 1620, 1780, 'Túnel del Mirador', 0],
 ];
 
 // Suaviza la rasante: llana al llegar al cruce y sin cambios bruscos de pendiente (radio vertical mínimo de 650 m)
