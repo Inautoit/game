@@ -13,14 +13,31 @@ fl, fm, ft, fd = track(low, 98), track(mid, 112), track(top, 165), track(dec, 36
 f2 = track(de2, 290, tol=.03)
 for n, f in (('baja', fl), ('media', fm), ('alta', ft), ('retención', fd), ('retención 2', f2)): print(n, 'rpm', *(int(v * 20) for v in f[:: len(f) // 7]))
 L, M, T, D, D2 = map(flat, (low, mid, top, dec, de2))
-for x, f, r, d in ((L, fl, 2150, .8), (M, fm, 2700, 1.5), (M, fm, 3200, 1.5), (T, ft, 3900, .8), (T, ft, 4700, .9), (T, ft, 5600, .9), (T, ft, 6400, .9), (T, ft, 7100, .8)): put('on', loop(x, f, r, d), r)
-for x, f, r, d in ((D2, f2, 4300, .8), (D2, f2, 5000, .9), (D2, f2, 5600, .8), (D, fd, 6300, .8), (D, fd, 6900, .6)): put('off', loop(x, f, r, d), r)
-# escape del S55: caída de vueltas de los acelerones en parado
-ex = load(M4, 184.12, 186.15, 35); fe = track(ex, 278, 4096, 128, .035, 1); print('escape', *(int(v * 20) for v in fe[:: len(fe) // 7])); E = flat(ex)
-for r in (2000, 2900, 4000, 5000): put('exh', loop(E, fe, r, .26), r)
 # ralentí del S55
 i = load(M4, 194.6, 198.6, 30); n0 = int(SR * 2.2); ac = [float(np.dot(i[:n0], i[k:k + n0])) for k in range(int(SR * .13), int(SR * .19))]; per = int(SR * .13) + int(np.argmax(ac)); print('ciclo de ralentí', round(per / SR, 4), 's ->', round(120 / per * SR), 'rpm')
-per = per / SR; k = int(2.1 / per); put('idle', loop(i, np.full(len(i), 6 / per), 120 / per, k * per), round(120 / per))
+per = per / SR; k = int(2.1 / per); R = loop(i, np.full(len(i), 6 / per), 120 / per, k * per); put('idle', R, round(120 / per)); TR = timbre(R)
+def hacia(y, k):
+    """Acerca el timbre al del ralentí (k de 0 a 1), para que al caer de vueltas no salte de un escape a otro ni retumbe."""
+    y = y / np.sqrt((y * y).mean()); f = np.fft.rfftfreq(len(y), 1 / OUT); T = timbre(y); g = TR(f) / T(f); g /= np.exp(np.mean(np.log(g[(f > 60) & (f < 3000)]))); g = np.clip(g ** k, .16, 5) / (1 + (42 / np.maximum(f, 1)) ** 4); return np.fft.irfft(np.fft.rfft(y) * g, len(y))
+
+sal = seg(M3, 1.35, 2.25, ((1.3, 1720), (1.8, 1850), (2.2, 2150)), .06, 6144); B = loop(L, fl, 2150, .8)
+for r in (1050, 1400): put('on', hacia(arriba(np.tile(B, 2), 2150, r), .75 if r < 1200 else .6), r, .15)
+try: put('on', hacia(loop(*sal, 1800, .5), .45), 1800)
+except AssertionError as e: print('salida', e); put('on', arriba(B, 2150, 1750), 1750)
+for x, f, r, d in ((L, fl, 2150, .8), (M, fm, 2700, 1.5), (M, fm, 3200, 1.5), (T, ft, 3900, .8), (T, ft, 4700, .9), (T, ft, 5600, .9), (T, ft, 6400, .9), (T, ft, 7100, .8)): put('on', loop(x, f, r, d), r)
+for x, f, r, d in ((D2, f2, 4300, .8), (D2, f2, 5000, .9), (D2, f2, 5600, .8), (D, fd, 6300, .8), (D, fd, 6900, .6)): put('off', loop(x, f, r, d), r)
+# bajas vueltas: caídas largas del mismo M3, en parado con el escape cerca (57 y 61 s) y rodando en retención (20 s); y el arranque desde parado
+ca = [seg(M3, 57.1, 59.15, ((57, 3750), (57.6, 2950), (58.2, 2250), (58.7, 1750), (59.2, 1300)), .07, 6144), seg(M3, 61.35, 63.95, ((61.3, 3500), (62, 2600), (62.6, 1950), (63.2, 1350), (63.9, 800)), .07, 6144), seg(M3, 20.4, 27.5, ((20.4, 3300), (22, 3000), (24, 2680), (26, 2300), (27.5, 2050)), .05)]
+ex = load(M4, 184.12, 186.15, 35); fe = track(ex, 278, 4096, 128, .035, 1); print('escape', *(int(v * 20) for v in fe[:: len(fe) // 7])); E = flat(ex)
+def mejor(segs, r, d):
+    c = []
+    for s in segs:
+        for q in (d, d * .75, d * .5, d * .35):
+            try: y = loop(*s, r, q); c.append((pureza(y, r) + .15 * len(y) / OUT, y)); break
+            except AssertionError: pass
+    y = max(c, key=lambda v: v[0])[1]; print(r, 'rpm  pureza %.2f  %.2f s' % (pureza(y, r), len(y) / OUT)); return y
+for r, d in ((900, .7), (1200, .7), (1550, .8), (2000, .9), (2550, .9), (3200, .9)): put('exh', hacia(mejor(ca, r, d), {900: .85, 1200: .7, 1550: .55, 2000: .4, 2550: .2}.get(r, 0)), r, .15)
+for r in (4000, 5000): put('exh', loop(E, fe, r, .42), r)
 # petardazos sueltos y golpes largos
 P = load('457733_1900571', 57, 84, 70); hf = sosfiltfilt(butter(4, 1500, 'hp', fs=SR, output='sos'), P); n = 221; e = np.sqrt(np.add.reduceat(hf ** 2, np.arange(0, len(hf), n)) / n)
 r = np.array([e[k] / (np.median(e[max(0, k - 16):k + 1]) + .004) if k else 0 for k in range(len(e))]); pk = []

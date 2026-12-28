@@ -1,14 +1,13 @@
 """Reducciones reales: el golpe de gas al bajar de marcha, recortado de grabaciones en marcha. Se añade a un banco ya hecho (clave "down").
 
 Uso: python3 tools/build-sound-down.py <carpeta> <coche>   (después de build-sound-<coche>.py)
-m4: 415275_754558.mp3, el mismo BMW M3 del resto del banco, por carretera. r8: 429099.mp3, el R8 frenando en Zolder (con sus petardeos detrás).
+r8: 429099.mp3, el R8 frenando en Zolder (con sus petardeos detrás).
 golf: 268622_2273054.mp3, el DSG frenando en Kyalami. Cada recorte guarda las vueltas a las que acaba, para afinarlo con las del juego.
 """
 import soundbank
 from soundbank import *
 # segundo en que empieza, duración, vueltas entre las que buscar el final, instante del pico
-CORTES = {'m4': ('415275_754558', 3, 110, [(55.68, .62, (5600, 6700), 56.05), (111.13, .62, (5800, 7000), 111.5), (121.9, .5, (4900, 6000), 122.15), (139.03, .6, (5400, 6600), 139.35), (149.88, .5, (5400, 6600), 150.12), (30.42, .42, (3300, 4300), 30.65), (32.28, .45, (3300, 4400), 32.52)]),
-          'r8': ('429099', 5, 70, [(61.93, .68, (2700, 3800), 62.1), (62.86, .62, (2900, 4100), 63.0), (122.46, .4, (2500, 4600), 122.62), (184.28, .72, (2700, 4200), 184.45), (185.57, .4, (2700, 4400), 185.75), (187.12, .95, (2500, 4200), 187.28)]),
+CORTES = {'r8': ('429099', 5, 70, [(61.93, .68, (2700, 3800), 62.1), (62.86, .62, (2900, 4100), 63.0), (122.46, .4, (2500, 4600), 122.62), (184.28, .72, (2700, 4200), 184.45), (185.57, .4, (2700, 4400), 185.75), (187.12, .95, (2500, 4200), 187.28)]),
           'golf': ('268622_2273054', 2, 50, [(121.7, .34, (2900, 3900), 121.95), (239.55, .34, (2700, 3900), 239.8), (266.05, .42, (2900, 4100), 266.3), (380.28, .32, (2700, 3900), 380.5)])}
 # las mismas, llevadas a más vueltas con el timbre en su sitio: (cuál, a cuántas)
 MAS = {'r8': [(1, 5000), (5, 5800), (0, 6700), (3, 7500)], 'golf': [(2, 4500), (0, 5400)]}

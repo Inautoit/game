@@ -66,11 +66,11 @@ export class Vehicle {
     if (this.auto && this.gear > 0 && !this.shift && this.wheels[2].on) {
       const S = this.s, GEARS = S.gears, up = lerp(2500, S.up, clamp(this.thr * 1.1, 0, 1)), g = this.gear, road = av / this.R * S.final * 9.549;
       if (g < GEARS.length && road * GEARS[g - 1] > (thr < .15 && this.sport > 0 ? S.up : up) && !this.hold && Math.abs(beta) < .2) { this.gear++; this.from = this.rpm; this.shift = this.shLen = S.shiftT; this.hold = .6; }
-      else if (g > 1 && road * GEARS[g - 2] < lerp(2100, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7)) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if (S.down || S.real) this.blip = .17; }
+      else if (g > 1 && road * GEARS[g - 2] < lerp(2100, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7)) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if (S.down || S.real || S.golpe) this.blip = .17; }
     }
   }
   _road() { return Math.abs(this.speed) / this.R * this.s.final * 9.549; }
-  _to(g) { const S = this.s, dn = g < this.gear; this.gear = g; this.from = this.rpm; this.shift = this.shLen = !dn ? S.shiftT : S.glide ? .24 : S.down ? .1 : .14; this.hold = .6; if (dn && (S.down || S.real)) this.blip = .17; }
+  _to(g) { const S = this.s, dn = g < this.gear; this.gear = g; this.from = this.rpm; this.shift = this.shLen = !dn ? S.shiftT : S.glide ? .24 : S.down ? .1 : .14; this.hold = .6; if (dn && (S.down || S.real || S.golpe)) this.blip = .17; }
   // Cambio manual, d: 1 sube, -1 baja. Devuelve false si el motor se pasaría de vueltas o se ahogaría
   sel(d) {
     const S = this.s, g = this.gear + d; if (this.auto || this.gear < 1 || g < 1 || g > S.gears.length) return false; if (this.shift) { this.pend = d; this.pendT = .4; return true; }
