@@ -59,10 +59,10 @@ export class Exhaust {
     this.calm = this.fire ? 1.6 : Math.max(0, (this.calm || 0) - dt);
     this.flame += (to - this.flame) * (1 - Math.exp(-dt * (to > this.flame ? 22 : 12))); if (this.flame < .004) this.flame = 0;
   }
-  // Contra el corte (car.s.corte): estallidos irregulares, uno cada 0,1-0,35 s, mientras el motor sigue empujando. Ritmo medido en un vídeo de un Supra.
+  // Contra el corte (car.s.corte): un petardazo de escape por cada corte de inyección, «papapapapa», con fuerza desigual
   _limit(dt, car, thr) {
-    const R = this.rnd, out = this.out; if (!this.at && car.atLim > 0) this.cool = .02; this.at = car.atLim > 0; this.cool -= dt;
-    if (this.at && !car.shift && thr > .6 && this.cool <= 0) { const bang = R() < .6; this.cool = .09 + .2 * R() ** 1.5; out.push({ t: 0, amp: 1.35, size: bang ? .7 + .3 * R() : .55 + .3 * R(), bang, dark: R() < .35, side: R() < .5 ? 1 : -1 }); }
+    const R = this.rnd, out = this.out, n = car.cuts || 0; if (n === this.cuts) return out; const first = this.cuts !== undefined; this.cuts = n;
+    if (first && !car.shift && thr > .6) { const bang = R() < .22; out.push({ t: 0, amp: bang ? 1.4 : 1.75, size: bang ? .5 : .36 + .18 * R(), bang, dark: R() < .45, side: R() < .5 ? 1 : -1 }); }
     return out;
   }
   // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.

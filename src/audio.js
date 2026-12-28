@@ -29,7 +29,7 @@ export class EngineSound {
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
     if (this.whis) this.turbo(car, inside, t);
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, n === 'idle' ? 2.6 : 1.6), t, .012); }
-    const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (car.s.corte && car.cut ? .72 : 1) * (gl ? .6 : up2 ? .72 : car.blip && !real ? 1.5 : 1), t, pdk || car.blip || car.atLim > 0 ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar
+    const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (car.s.corte && car.atLim > 0 ? .6 : 1) * (gl ? .6 : up2 ? .72 : car.blip && !real ? 1.5 : 1), t, pdk || car.blip || car.atLim > 0 ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar
     this.lp.frequency.setTargetAtTime(car.s.open || (inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05);      // open: filtro fijo, sin apagar el sonido por dentro ni al soltar gas
     for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
   }
