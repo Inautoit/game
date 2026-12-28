@@ -70,7 +70,7 @@ export class Exhaust {
     const R = this.rnd; if (thr > .6 && r > .5 && !car.shift) this.push = Math.min(1, (this.push || 0) + dt * 2); else if (thr > .15) this.push = Math.max(0, (this.push || 0) - dt);
     if (thr > .3) this.q.length = 0;
     if (thr < .15 && this.push) { if (r > .88 && this.push > .6 && car.gear > 0) {
-      let t = .42 + .1 * R(); for (let n = 3 + (R() * 4 | 0); n > 0; n--, t += .06 + .11 * R() ** 1.3) this.q.push({ t, size: .15 + .25 * R(), amp: .75, bang: false, dark: true });
+      let t = .42 + .1 * R(); for (let n = 3 + (R() * 4 | 0); n > 0; n--, t += .06 + .11 * R() ** 1.3) this.q.push({ t, size: .25 + .3 * R(), amp: 1.35, bang: false, dark: true });
       t += .1 + .25 * R(); this.q.push({ t, size: 1, amp: 3, bang: true, seco: true }); if (R() < .45) this.q.push({ t: t + .13 + .4 * R(), size: .9 + .1 * R(), amp: 2.8, bang: true, seco: true });
     } this.push = 0; }
     for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } this.q = this.q.filter((p) => p.t > 0); return out;

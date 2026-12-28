@@ -2,7 +2,7 @@ import { clamp, lerp } from './util.js';
 
 // Motor y escape: grabaciones reales de BMW (ver assets/README.md). Se cruzan bucles afinados a rpm fijas,
 // con gas y en retención. Viento, rodadura, chirrido, golpes y claxon se sintetizan.
-const FIRE = 1.4, WHIS = .3, VENT = 1.9, STU = 2, GORDO = .8;
+const FIRE = 1.4, WHIS = .3, VENT = 1.9, STU = 2, GORDO = 1.7;
 export class EngineSound {
   constructor(c, wav, info, out, loud = 0, direct = out) {          // loud: petardeo reforzado, que además se salta el compresor por `direct`
     const pcm = new Int16Array(wav.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
@@ -63,7 +63,7 @@ export class EngineSound {
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
-    if (p.seco && this.gordos.length) { const c = this.c, G = this.gordos, s = c.createBufferSource(), n = c.createGain(); let i = Math.random() * G.length | 0; if (i === this.lastG) i = (i + 1) % G.length; this.lastG = i; s.buffer = G[i]; s.playbackRate.value = .9 + Math.random() * .16; n.gain.value = GORDO * p.size; s.connect(n).connect(this.pop); s.start(t); return; }      // un petardazo grabado entero
+    if (p.seco && this.gordos.length) { const c = this.c, G = this.gordos, s = c.createBufferSource(), n = c.createGain(); let i = Math.random() * G.length | 0; if (i === this.lastG) i = (i + 1) % G.length; this.lastG = i; s.buffer = G[i]; s.playbackRate.value = .9 + Math.random() * .16; n.gain.value = GORDO * p.size; s.connect(n).connect(this.pop); s.start(t); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(.3, t, .004); d.setTargetAtTime(1, t + .16, .09); return; }      // un petardazo grabado entero; el motor se aparta un instante
     const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.snaps.length ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size) * (p.amp || 1), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
     const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
     if (this.loud) {                                                 // chasquido propio encima y el motor se aparta un instante

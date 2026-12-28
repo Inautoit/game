@@ -57,7 +57,7 @@ for q in J['bang']: _put('bang', G[q[0]:q[0] + q[1]], peak=.95)
 # se deja el golpe y la cola cae en un cuarto de segundo. El chasquido del arranque lo refuerza otro estallido de escape (478756, richwise, CC0)
 def gordo(t, cola, crack):
     x = load('675723', t - .06, t + .75, 60); e = np.sqrt(uniform_filter1d(x * x, 90)); k = int(np.argmax(e[:int(.1 * SR)] > .35 * e[:int(.12 * SR)].max())); x = x[max(0, k - 60):][:int(.62 * SR)]; s = np.arange(len(x)) / SR
-    y = x / np.sqrt(np.mean(x[:int(.05 * SR)] ** 2)) * (.72 * np.exp(-s / .032) + .28 * np.exp(-s / cola)); f = np.fft.rfftfreq(len(y), 1 / SR)
+    y = x / np.sqrt(np.mean(x[:int(.05 * SR)] ** 2)) * (.68 * np.exp(-s / .055) + .32 * np.exp(-s / cola)); f = np.fft.rfftfreq(len(y), 1 / SR)
     y = np.fft.irfft(np.fft.rfft(y) * 10 ** ((9 * np.exp(-np.log(np.maximum(f, 1) / 130) ** 2 / .5) + 3 * np.exp(-np.log(np.maximum(f, 1) / 2600) ** 2 / .5)) / 20), len(y))
     c = load('478756', 6.62, 6.76, 200); m = int(np.argmax(abs(c))); c = c[m - 90:m + int(.03 * SR)]; c = c / abs(c).max() * np.exp(-np.maximum(0, np.arange(len(c)) - 90) / SR / .007); y[:len(c)] += c * crack * abs(y).max()
     y = np.tanh(y / abs(y).max() * 1.7) * np.minimum(1, (s[-1] - s) / .06) * np.minimum(1, s / .0008); return np.interp(np.arange(0, len(y), SR / OUT), np.arange(len(y)), y)
