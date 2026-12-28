@@ -57,7 +57,7 @@ const POSE = `attribute float aJ, aW; attribute vec4 iS, iP; attribute vec3 iT, 
       if (s < 0.) { sh = mix(sh, 1.95, alto); el = mix(el, .08, alto); sh = mix(sh, 1.15 + .25 * sin(uTime * 4.), pasa); el = mix(el, .9 + .75 * sin(uTime * 4. + .6), pasa); }
       if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(1.13, 0.), -el) + vec2(1.13, 0.); n.yz = rt(n.yz, -el); } p.yz = rt(p.yz - vec2(1.41, 0.), -sh) + vec2(1.41, 0.); n.yz = rt(n.yz, -sh); float o = s * .07; p.xy = rt(p.xy - vec2(.2 * s, 1.41), o) + vec2(.2 * s, 1.41); }
     if (iP.x > 0. && J > 1. && J < 5.) { float hip = 1.80 * iP.x, kn = 2.30 * iP.x; if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(.47, 0.), kn) + vec2(.47, 0.); n.yz = rt(n.yz, kn); } p.yz = rt(p.yz - vec2(.90, 0.), -hip) + vec2(.90, 0.); n.yz = rt(n.yz, -hip); }
-    if (J < 1. && iP.y > 0.) { float a = iP.y * smoothstep(1.42, 1.50, p.y) * mix(.85, .25, min(1., iP.w)); p.yz = rt(p.yz - vec2(1.46, 0.), -a) + vec2(1.46, 0.); n.yz = rt(n.yz, -a); }      // la cabeza sigue mirando al frente
+    if (J < 1. && iP.y > 0.) { float a = iP.y * smoothstep(1.42, 1.50, p.y) * mix(mix(.35, .85, smoothstep(.30, .45, iP.x)), .25, min(1., iP.w)); p.yz = rt(p.yz - vec2(1.46, 0.), -a) + vec2(1.46, 0.); n.yz = rt(n.yz, -a); }      // la cabeza sigue mirando al frente
     if (p.y > 1.44 && J < 1.) { float a = (1. - walk) * .45 * sin(t * .37) * sin(t * .91 + 2.); p.xz = rt(p.xz, a); n.xz = rt(n.xz, a); }
     p.y += walk * .022 * abs(cos(iS.y)) - .46 * sit; p.x += (1. - walk) * (1. - sit) * .018 * sin(t * .7) * p.y;
     if (iP.y > 0. && (J < 1. || J > 5.)) { float a = iP.y * (J > 5. ? 1. : smoothstep(.86, 1.12, position.y)); p.yz = rt(p.yz - vec2(.92, 0.), a) + vec2(.92, 0.); n.yz = rt(n.yz, a); }      // agacharse e inclinarse
