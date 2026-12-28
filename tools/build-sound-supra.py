@@ -19,7 +19,8 @@ _put = put
 def put(kind, y, r, rms=.16):
     """Realza medios y agudos y satura un poco, para que llegue también en altavoces pequeños."""
     if kind != 'on' or r < 2500: y = limpia(y, r, .12)
-    print(f'{kind:4} {r:5} rpm  pureza {pureza(y, r):.2f}  {len(y) / OUT:.2f} s'); f = np.fft.rfftfreq(len(y), 1 / OUT); g = 10 ** ((15 if kind == 'idle' else 11) / 20 / (1 + (330 / np.maximum(f, 1)) ** 2)) / (1 + (48 / np.maximum(f, 1)) ** 4) / (1 + (f / 8500) ** 4); z = np.fft.irfft(np.fft.rfft(y) * g, len(y)); z /= np.sqrt((z * z).mean()); _put(kind, np.tanh(z * .75), r, rms)
+    print(f'{kind:4} {r:5} rpm  pureza {pureza(y, r):.2f}  {len(y) / OUT:.2f} s'); f = np.fft.rfftfreq(len(y), 1 / OUT); g = 10 ** ((15 if kind == 'idle' else 11) / 20 / (1 + (330 / np.maximum(f, 1)) ** 2)) / (1 + (48 / np.maximum(f, 1)) ** 4) / (1 + (f / (1700 if kind in ('off', 'exh') else 8500)) ** (2 if kind in ('off', 'exh') else 4));      # al soltar, fuera el siseo del ventilador del banco
+    z = np.fft.irfft(np.fft.rfft(y) * g, len(y)); z /= np.sqrt((z * z).mean()); _put(kind, np.tanh(z * .75), r, rms)
 def best(segs, r, d):
     """El tramo más limpio que pasa por esas vueltas; si es corto, acorta el bucle."""
     c = []
@@ -36,5 +37,13 @@ for r, d in ((2600, .35), (3300, .35), (4100, .35), (5000, .3), (6000, .3), (690
 for r in (1150, 1600): put('exh', arriba(L, 2220, r), r)
 for r, d in ((2220, .9), (3000, .4), (4200, .35)): put('exh', best([bajo] if r < 2500 else [cae], r, d), r)
 put('idle', arriba(np.tile(L, 2), 2220, 780), 780)       # el ralentí no se oye limpio: es el tramo de 2200 rpm, bajado de vueltas
-T = load(G, 25.5, 26.9, 60); T = sosfiltfilt(butter(4, 1400, 'hp', fs=SR, output='sos'), T); n = int(.7 * SR); y = T[int(.08 * SR):][:n]; t = np.arange(n) / SR; y = y * np.minimum(1, t / .012) * np.exp(-t * 5) * np.minimum(1, (.7 - t) / .15); info['bov'] = []; _put('bov', np.interp(np.arange(0, n, SR / OUT), np.arange(n), y), peak=.9)
+# Turbo. La grabación trae su silbido: sube de 2,5 a 10,3 kHz al cargar y se desploma a la mitad en 0,3 s al soltar. Se sigue su tono, se deja quieto a 6 kHz
+# (conserva el temblor real) y se guarda en bucle; el juego lo sube y lo baja con la presión.
+from scipy.signal import hilbert
+a, b = 22.75, 25.4; x = load(G, a, b, 1500); f, t, Z = stft(x, SR, nperseg=2048, noverlap=2048 - 256, nfft=8192); L = np.log(abs(Z) + 1e-7); L -= uniform_filter1d(L, 81, axis=0); g = np.interp(t + a, (22.5, 22.9, 23.3, 24, 25.5), (7000, 9000, 9600, 10200, 10350))
+c = savgol_filter([f[m][np.argmax(L[m, k])] for k in range(len(t)) for m in [abs(f - g[k]) < 700]], 41, 2); w = np.exp(-2j * np.pi * np.cumsum(np.interp(np.arange(len(x)) / SR, t, c)) / SR); z = hilbert(x) * w; q = butter(4, 90, 'lp', fs=SR, output='sos'); z = sosfiltfilt(q, z.real) + 1j * sosfiltfilt(q, z.imag)
+e = np.sqrt(uniform_filter1d(abs(z) ** 2, int(.25 * SR))); z = (z / e)[int(.05 * SR):-int(.05 * SR)]; m = int(.3 * SR); n = len(z) - m; v = np.linspace(0, np.pi / 2, m); y = z[:n].copy(); y[:m] = z[:m] * np.sin(v) + z[n:n + m] * np.cos(v)
+n6 = round(6000 * n / SR); y = (y * np.exp(2j * np.pi * n6 * np.arange(n) / n)).real; info['turbo'] = []; _put('turbo', np.interp(np.arange(round(n * OUT / SR)) * SR / OUT, np.arange(n), y), 6000, .2)
+# Soplido de la descarga: el aire de la misma grabación justo después de soltar, cuando el silbido ya ha caído
+T = load(G, 25.8, 27.2, 60); T = sosfiltfilt(butter(4, 900, 'hp', fs=SR, output='sos'), T); T = T / np.sqrt(uniform_filter1d(T * T, int(.2 * SR)) + 1e-9); n = int(1.1 * SR); T = T[:n]; s = np.arange(n) / SR; T *= np.minimum(1, s / .015) * np.exp(-s * 3.2) * np.minimum(1, (1.1 - s) / .2); info['bov'] = []; _put('bov', np.interp(np.arange(0, n, SR / OUT), np.arange(n), T), peak=.9)
 save('supra')

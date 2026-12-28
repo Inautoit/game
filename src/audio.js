@@ -2,7 +2,7 @@ import { clamp, lerp } from './util.js';
 
 // Motor y escape: grabaciones reales de BMW (ver assets/README.md). Se cruzan bucles afinados a rpm fijas,
 // con gas y en retención. Viento, rodadura, chirrido, golpes y claxon se sintetizan.
-const FIRE = 1.4;
+const FIRE = 1.4, WHIS = .3, VENT = 2.6;
 export class EngineSound {
   constructor(c, wav, info, out, loud = 0, direct = out) {          // loud: petardeo reforzado, que además se salta el compresor por `direct`
     const pcm = new Int16Array(wav.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
@@ -14,10 +14,11 @@ export class EngineSound {
     this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.bovs = (info.bov || []).map(cut);                             // soplido del turbo al soltar gas o cambiar, si el coche lo trae grabado
+    if (info.turbo) { this.whOut = c.createGain(); this.whOut.connect(direct); this.whis = loop(info.turbo[0]); this.whis.s.disconnect(); const g = c.createGain(); g.gain.value = 0; this.whis.s.connect(g).connect(this.whOut); this.whis.g = g.gain; }
     this.downs = (info.down || []).map((e) => ({ b: cut(e), r: e[2] })); this.dn = c.createGain(); this.dn.connect(this.popLp);      // reducciones reales, si el coche las trae grabadas
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop); const lo = Math.max(this.sets.exh[0].r, this.sets.on[0].r); this.k0 = lo < 1200 ? [0, 330] : [1000, 1100]; this.wob = 0;      // hasta dónde llega el ralentí: poco, si hay bucles propios a bajas vueltas
   }
-  stop() { const t = this.c.currentTime; if (this.lit) this.flame(0, t, false); this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
+  stop() { const t = this.c.currentTime; if (this.lit) this.flame(0, t, false); this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); this.whOut?.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
   // Pesos de los dos bucles vecinos, a potencia constante
   _mix(set, rpm, amp) { const n = set.length; let i = 0; while (i < n - 1 && rpm > set[i + 1].r) i++; const t = i === n - 1 ? 0 : clamp(Math.log(rpm / set[i].r) / Math.log(set[i + 1].r / set[i].r), 0, 1); set.forEach((l, k) => { l.v = amp * (k === i ? Math.cos(t * 1.5708) : k === i + 1 ? Math.sin(t * 1.5708) : 0); }); }
   update(car, inside, t = this.c.currentTime) {
@@ -25,11 +26,17 @@ export class EngineSound {
     if (real && car.gear < this.gr && car.gear > 0 && (car.thrIn ?? car.thr) < .4 && car.blip) this.reduce(car, inside, t); this.gr = car.gear;
     this._mix(S.idle, r, Math.sqrt(1 - k) * .5); this._mix(S.on, r, Math.sqrt(k * clamp(load * 1.15, 0, 1)) * (.75 + .55 * up)); const c = Math.sqrt(k * (1 - clamp(load * 1.05, 0, 1))), hi = clamp((r - 3300) / 1000, 0, 1);
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
-    if (this.bovs.length) { const g = car.shift ? 0 : car.thr; this.boost = lerp(this.boost ?? 0, g * clamp((r - 2200) / 1800, 0, 1), g > .3 ? .03 : .08); if (g < .25 && this.boost > .45 && t > (this.bt || 0)) { this.bt = t + .7; const s = this.c.createBufferSource(), a = this.c.createGain(); s.buffer = this.bovs[0]; s.playbackRate.value = .94 + Math.random() * .12; a.gain.value = .34 * this.boost * (inside ? .7 : 1); this.boost = 0; s.connect(a).connect(this.pop); s.start(t); } }
+    if (this.whis) this.turbo(car, inside, t);
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, n === 'idle' ? 2.6 : 1.6), t, .012); }
     const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (gl ? .6 : up2 ? .72 : car.blip && !real ? 1.5 : 1), t, pdk || car.blip ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar
     this.lp.frequency.setTargetAtTime(car.s.open || (inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05);      // open: filtro fijo, sin apagar el sonido por dentro ni al soltar gas
     for (const f of [this.popLp, this.brapLp]) f.frequency.setTargetAtTime(inside ? (this.loud ? 2800 : 1300) : 9500, t, .1); this.inside = inside;
+  }
+  // Turbo: el silbido sube con la presión; al soltar o cambiar, soplido de la descarga y el silbido se desploma: fiuuu
+  turbo(car, inside, t) {
+    const b = car.boost || 0, off = car.shift || car.thr < .25, c = this.c, v = inside ? .7 : 1; this.top = off ? Math.max(b, this.top || 0) : b;
+    if (off && !this.vent && b > .3) { this.vent = true; this.rel = 1; const s = c.createBufferSource(), f = c.createBiquadFilter(), a = c.createGain(), d = .35 + .35 * b; s.buffer = this.bovs[Math.random() * this.bovs.length | 0]; s.playbackRate.value = 1.1 - .2 * b + Math.random() * .1; f.type = 'bandpass'; f.Q.value = .9; f.frequency.setValueAtTime(4200 + 3200 * b, t); f.frequency.setTargetAtTime(1500, t + .03, d * .5); a.gain.value = VENT * b * b * v; s.connect(f).connect(a).connect(this.whOut); s.start(t); }
+    if (!off) this.vent = false; this.rel = (this.rel || 0) * Math.exp(-(t - (this.rt ?? t)) / (off ? .6 : .1)); this.rt = t; const w = this.whis; w.s.playbackRate.setTargetAtTime((1900 + 6300 * b) / 6000, t, .02); w.g.setTargetAtTime(v * (off ? WHIS * 3 * this.rel * b ** .5 * Math.min(1, this.top * 1.3) : WHIS * b ** 2.2), t, off ? .02 : .06);
   }
   // Bajar de marcha sin gas: suena la reducción grabada más cercana en vueltas, afinada a las que va a tener el motor, y los bucles se apartan
   reduce(car, inside, t) {

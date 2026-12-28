@@ -25,7 +25,7 @@ export class Vehicle {
     const S = this.s = { ...SPEC, ...spec }; this.m = S.m; this.I.set(...S.I); this.R = S.R; this.gear = 1; this.rpm = S.idle;
     [[S.xw, S.zf], [-S.xw, S.zf], [S.xw, S.zr], [-S.xw, S.zr]].forEach(([x, z], i) => this.wheels[i].l.set(x, S.R - this.cg, z));
   }
-  reset(x, z, heading, speed = 0) {
+  reset(x, z, heading, speed = 0) { this.boost = 0;
     const y = this.ground(x, z); this.pos.set(x, y + this.cg + .03, z); this.q.setFromAxisAngle(this._.a.set(0, 1, 0), heading);
     const d = 1.4, hf = this.ground(x + Math.sin(heading) * d, z + Math.cos(heading) * d), hb = this.ground(x - Math.sin(heading) * d, z - Math.cos(heading) * d);
     this.q.multiply(new THREE.Quaternion().setFromAxisAngle(this._.a.set(1, 0, 0), -Math.atan2(hf - hb, 2 * d)));
@@ -92,7 +92,9 @@ export class Vehicle {
     // motor
     const ratio = (this.gear > 0 ? S.gears[this.gear - 1] : S.rev) * S.final, drv = (W[0].om + W[1].om) * .5 * S.front + (W[2].om + W[3].om) * .5 * (1 - S.front), wr = drv * ratio * 9.549;
     const launch = this.thr > .05 ? 1300 + (this.gear === 1 ? S.lc : 1700) * this.thr : IDLE, tr = clamp(Math.max(wr, launch), IDLE, S.red + 400); const gl = this.shift ? 1 - this.shift / this.shLen : 1; if ((S.glide || this.blip > 0) && gl < 1) this.rpm = lerp(this.from, tr * (S.glide ? 1 : 1.03), gl * gl * (3 - 2 * gl)); else this.rpm += (tr - this.rpm) * Math.min(1, h * (this.shift ? 10 : 22));
-    let te = (this.shift ? S.glide || 0 : 1) * torqueAt(S.torque, this.rpm) * this.thr; if (wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
+    // Turbo (S.turbo): la presión tarda en llegar, menos cuanto más arriba, y se pierde al soltar o cambiar. Sin soplar empuja menos.
+    if (S.turbo) { const b = this.boost || 0, to = (this.shift || this.gear < 1 ? 0 : this.thr) * clamp((this.rpm - 1500) / 2400, 0, 1), up = clamp((this.rpm - 2000) / 3500, 0, 1); this.boost = b + (to - b) * (1 - Math.exp(-h / (to > b ? lerp(1.1, .4, up) : lerp(.65, .27, b)))); }
+    let te = (this.shift ? S.glide || 0 : 1) * torqueAt(S.torque, this.rpm) * this.thr * (S.turbo ? 1 - S.turbo * (1 - Math.min(1, (this.boost || 0) * 1.15)) : 1); if (wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
     const spin = Math.max(W[2].slip, W[3].slip, S.front ? W[0].slip : 0, S.front ? W[1].slip : 0); this.tcs = false; if (this.assist && this.thr > .1 && spin > S.tc && !this.hand) { te *= clamp(1 - (spin - S.tc) * S.tcK, .10, 1); this.tcs = true; }
     if (sp > S.vmax) te = Math.min(te, 0);
     const axle = te * ratio * S.eff; this.load = te;
