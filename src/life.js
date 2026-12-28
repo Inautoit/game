@@ -57,7 +57,8 @@ const POSE = `attribute float aJ, aW; attribute vec4 iS, iP; attribute vec3 iT, 
       if (s < 0.) { sh = mix(sh, 1.95, alto); el = mix(el, .08, alto); sh = mix(sh, 1.15 + .25 * sin(uTime * 4.), pasa); el = mix(el, .9 + .75 * sin(uTime * 4. + .6), pasa); }
       if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(1.13, 0.), -el) + vec2(1.13, 0.); n.yz = rt(n.yz, -el); } p.yz = rt(p.yz - vec2(1.41, 0.), -sh) + vec2(1.41, 0.); n.yz = rt(n.yz, -sh); float o = s * .07; p.xy = rt(p.xy - vec2(.2 * s, 1.41), o) + vec2(.2 * s, 1.41); }
     if (iP.x > 0. && J > 1. && J < 5.) { float hip = 1.80 * iP.x, kn = 2.30 * iP.x; if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(.47, 0.), kn) + vec2(.47, 0.); n.yz = rt(n.yz, kn); } p.yz = rt(p.yz - vec2(.90, 0.), -hip) + vec2(.90, 0.); n.yz = rt(n.yz, -hip); }
-    if (J < 1. && iP.y > 0.) { float a = iP.y * smoothstep(1.42, 1.50, p.y) * mix(mix(.35, .85, smoothstep(.30, .45, iP.x)), .25, min(1., iP.w)); p.yz = rt(p.yz - vec2(1.46, 0.), -a) + vec2(1.46, 0.); n.yz = rt(n.yz, -a); }      // la cabeza sigue mirando al frente
+    if (J < 1. && iP.x < 0.) { float a = -.62 * iP.x * smoothstep(1.43, 1.51, p.y); p.yz = rt(p.yz - vec2(1.47, 0.), a) + vec2(1.47, 0.); n.yz = rt(n.yz, a); }      // de pie, mirando hacia abajo
+    if (J < 1. && iP.y > 0.) { float a = iP.y * smoothstep(1.42, 1.50, p.y) * mix(.85, .25, min(1., iP.w)); p.yz = rt(p.yz - vec2(1.46, 0.), -a) + vec2(1.46, 0.); n.yz = rt(n.yz, -a); }      // la cabeza sigue mirando al frente
     if (p.y > 1.44 && J < 1.) { float a = (1. - walk) * .45 * sin(t * .37) * sin(t * .91 + 2.); p.xz = rt(p.xz, a); n.xz = rt(n.xz, a); }
     p.y += walk * .022 * abs(cos(iS.y)) - .46 * sit; p.x += (1. - walk) * (1. - sit) * .018 * sin(t * .7) * p.y;
     if (iP.y > 0. && (J < 1. || J > 5.)) { float a = iP.y * (J > 5. ? 1. : smoothstep(.86, 1.12, position.y)); p.yz = rt(p.yz - vec2(.92, 0.), a) + vec2(.92, 0.); n.yz = rt(n.yz, a); }      // agacharse e inclinarse
@@ -79,7 +80,7 @@ export function agents(scene, n, [cap, legs]) {
   const m = crowd(scene, officer(), Array.from({ length: n }, (_, i) => [0x9db416, legs, cap, SKIN[i % 4]])), M = new THREE.Matrix4();
   const v = new THREE.Vector3(), e = new THREE.Euler();
   // Documentación en las manos del agente: delante del pecho, inclinada hacia su cara
-  const held = (i, a, card) => { const { c, b, r, k } = a.p, q = r, sh = lerp(lerp(.06, .50, k), 1.32, q), el = lerp(lerp(.16, 1.55, k), .22, q), t = sh + el, dr = .90 - (.43 * Math.cos(1.8 * c) + .47 * Math.cos(.5 * c)), dz = .43 * Math.sin(1.8 * c) - .47 * Math.sin(.5 * c);
+  const held = (i, a, card) => { const { b, r, k } = a.p, c = Math.max(0, a.p.c), q = r, sh = lerp(lerp(.06, .50, k), 1.32, q), el = lerp(lerp(.16, 1.55, k), .22, q), t = sh + el, dr = .90 - (.43 * Math.cos(1.8 * c) + .47 * Math.cos(.5 * c)), dz = .43 * Math.sin(1.8 * c) - .47 * Math.sin(.5 * c);
     const y = .92 + .49 * Math.cos(b) - .28 * Math.cos(sh) - .37 * Math.cos(t) - dr, z = .49 * Math.sin(b) + .28 * Math.sin(sh) + .37 * Math.sin(t) - dz; v.set(lerp(-.09, -.215, q), y + .012, z).applyMatrix4(M.makeRotationY(a.a).setPosition(a.x, a.y, a.z)); card.matrix.makeRotationFromEuler(e.set(lerp(1.05, .5, q), a.a + Math.PI, 0, 'YXZ')).setPosition(v); };
   return { mesh: m, held, set: (i, a, mode, ph) => { m.P.setXYZW(i, a.p.c, a.p.b, a.p.r, a.want ? Math.max(.002, a.p.k) : 0); m.setMatrixAt(i, M.makeRotationY(a.a).setPosition(a.x, a.y, a.z)); m.S.setXYZW(i, mode > 4.5 ? 0 : mode, ph, .3 + i * .37, mode > 4.5 ? 1 : .15); }, hide: () => { for (let i = 0; i < n; i++) m.setMatrixAt(i, M.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }, flush: () => { m.instanceMatrix.needsUpdate = m.S.needsUpdate = m.P.needsUpdate = true; } };
 }
