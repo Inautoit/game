@@ -34,7 +34,7 @@ export const CARS = {
       torque: [[0, 150], [1000, 300], [2000, 390], [3500, 450], [5000, 500], [6500, 530], [7500, 490], [8000, 461], [8600, 415], [8900, 0]] },
   },
   gtr: {
-    name: 'Nissan GT-R', sub: 'GT-R R35: V6 3.8 biturbo, 600 CV, tracción total y cambio de doble embrague', glb: 'gtr.glb', snd: 'gtr', pops: 2, vol: 1.28, color: '#6f757b', eye: [.347, 1.12, -.02], pipes: [.55, .68, .3, -2.25],
+    name: 'Nissan GT-R', sub: 'GT-R R35: V6 3.8 biturbo, 600 CV, tracción total y cambio de doble embrague', glb: 'gtr.glb', snd: 'gtr', pops: 2.6, vol: 1.28, color: '#6f757b', eye: [.347, 1.12, -.02], pipes: [.55, .68, .3, -2.25],
     screens: [[.347, .935, .546, -.23, 0, .24, .095], [0, .845, .535, -.08, -.1, .19, .11]],
     colors: [['#6f757b', 'Gris Gun Metallic'], ['#eceeee', 'Blanco Perla'], ['#0a0b0d', 'Negro Jet'], ['#0f3fae', 'Azul Bayside'], ['#a50d14', 'Rojo Vibrant'], ['#3a1a5c', 'Morado Midnight'], ['#c4510d', 'Naranja Katsura'], ['#a9adb0', 'Plata Super Silver']],
     phys: { crackle: 1, flare: 1, m: 1740, I: [2700, 2950, 680], R: .3546, zf: 1.3606, zr: -1.3606, xw: .845, zo: .15, gears: [4.056, 2.301, 1.595, 1.248, 1.001, .796], final: 3.7, rev: -3.5, idle: 750, red: 7000, up: 6850, front: .3, eff: .95, shiftT: .08, lc: 3000, down: 6300, drag: .43, tc: .13, tcK: 3, grip: 1.12, gx: .9, vmax: 87.5, brake: [3900, 2300],

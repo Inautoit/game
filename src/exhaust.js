@@ -5,8 +5,8 @@
 // Con cambio de convertidor (car.s.glide) no hay golpe al subir de marcha: así suena en la grabación del Challenger.
 // Con doble embrague de serie (car.s.down) tampoco: el R8 y el 911 cortan y siguen, y el petardeo queda para soltar gas y reducir.
 // car.s.crackle: 0 sin petardazos (el Challenger no los tiene en su grabación); 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
-// car.s.flare: turbo con mezcla rica (GT-R). Un solo chasquido seco al subir de marcha a fondo; al soltar gas alto de vueltas, estallido, golpes cada 0,2 s
-// y, si iba en una marcha larga, una llamarada que se queda encendida un rato (this.flame, 0..1).
+// car.s.flare: turbo con mezcla rica (GT-R). Un solo chasquido seco al subir de marcha a fondo; al soltar gas alto de vueltas, petardazos
+// y, si iba en una marcha larga, una llamarada que se queda encendida un rato (this.flame, 0..1) y los calla mientras dura.
 // Dibujos del petardeo reprogramado: dado el golpe i de n (y dónde cae el distinto, m), si suena alto.
 const DRAW = {
   bajos: () => false, altos: () => true,
@@ -22,7 +22,8 @@ export class Exhaust {
     const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
-      if (car.s.flare && car.gear > this.gear && this.gear > 0) { if (this.tuned && car.thr > .6 && r > .6) this.q.push({ t: .035, size: .55 + .2 * R(), bang: true, dark: true }); }
+      if (this.calm > 0 && car.gear < this.gear);      // con la llama encendida o recién apagada, reducir no petardea
+      else if (car.s.flare && car.gear > this.gear && this.gear > 0) { if (this.tuned && car.thr > .6 && r > .6) this.q.push({ t: .035, size: .55 + .2 * R(), bang: true, dark: true }); }
       else if ((car.s.glide || car.s.down) && car.gear > this.gear); else if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
         const size = Math.min(1, .3 + .75 * car.thr * r + .1 * R()), len = .07 + .045 * size; this.q.push({ t: 0, size, bang: true, brap: len });   // solo sonido, sin llamas
       } else if (car.gear > this.gear && this.gear > 0 && car.thr > .55 && r > .55) { this.q.push({ t: .02, size: .65 + .35 * R(), bang: true }); if (R() < .55) this.q.push({ t: .10 + .05 * R(), size: .4 * R() + .2 }); }
@@ -40,15 +41,20 @@ export class Exhaust {
     if (thr > .35) this.q = this.q.filter((p) => (p.bang && !p.lift) || p.t <= 0);
     for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } if (out.length) this.q = this.q.filter((p) => p.t > 0); return out;
   }
+  // GT-R al soltar: petardazos, y alguno con fogonazo. Solo en tercera o más y a punto de cambiar (hold): en uno se queda la llama y callan, solo se oye
+  // el fuego; al apagarse quedan muy pocos. Cada vez distinto: cuántos antes, en cuál prende, cuánto aguanta y el ritmo.
   _flare(r, gear) {
-    const R = this.rnd, c = (x) => Math.max(0, Math.min(1, x)), P = c((r - .5) / .4) * ([0, .3, .42, .8][gear] ?? 1) * c(this.heat * 1.25), len = .35 + 1.9 * P;
-    this.q.push({ t: .05, size: .6 + .4 * P, bang: true, lift: true }); if (P > .5) this.q.push({ t: .10 + .03 * R(), size: .7 * P, bang: true, lift: true });
-    for (let t = .19 + .05 * R(); t < len; t += .16 + .08 * R()) { const f = 1 - .6 * t / len; this.q.push({ t, size: (.55 + .45 * R()) * f * (.6 + .4 * P), bang: R() < .5 * P * f, lift: true }); for (let i = R() * 2.6 | 0; i > 0; i--) this.q.push({ t: t + .03 + .13 * R(), size: (.12 + .25 * R()) * f, lift: true }); }
-    if (P > .45) this.fire = { t: -.1, len: .45 + 1.7 * P, k: .45 + .55 * P };
+    const R = this.rnd, c = (x) => Math.max(0, Math.min(1, x)), P = c((r - .5) / .4) * ([0, .3, .5][gear] ?? 1) * c(this.heat * 1.25), hold = gear > 2 && r > .93 && this.heat > .5, gap = .10 + .07 * R();
+    const add = (t, size, bang, dark) => this.q.push({ t, size, bang, dark, lift: true }), loose = (t, f) => { for (let i = R() * 2.4 | 0; i > 0; i--) add(t + .03 + .09 * R(), (.25 + .3 * R()) * f, false, true); };
+    let t = .05; if (!hold) { const len = .3 + (.6 + 1.2 * R()) * P; for (; t < len; t += gap * (.8 + 1.2 * R())) { const f = 1 - .6 * t / len, fire = R() < .35 * P; add(t, (.6 + .4 * R()) * f * (.6 + .4 * P), fire || (t < .06 && R() < .6), !fire); loose(t, f); } return; }
+    for (let n = 2 + (R() * 6 | 0); n > 0; n--) { const fire = R() < .45; add(t, fire ? .75 + .25 * R() : .5 + .35 * R(), fire || R() < .3, !fire); if (n > 1) loose(t, 1); t += gap * (.7 + 1.1 * R()); }
+    const len = .7 + 1.9 * R(); add(t, 1, true); this.fire = { t: -t - .02, len, k: 1 }; t += len + .10 + .06 * R();      // el que prende la llama; mientras dura no hay petardazos
+    for (let n = 1 + (R() * 3 | 0), f = .75; n > 0; n--, f *= .75, t += gap * (1 + 1.2 * R())) add(t, f * (.8 + .2 * R()), R() < .4, R() < .8);
   }
   // La llama que se queda: prende tras el primer estallido, aguanta y se va encogiendo; al volver a dar gas se apaga
   _burn(dt, car) {
-    const f = this.fire; let to = 0; if (f) { f.t += dt; if (f.t > f.len || (car.thrIn ?? car.thr) > .35 || !car.s.flare) this.fire = null; else if (f.t > 0) to = f.k * Math.min(1, (1 - f.t / f.len) * 2.2); }
+    const f = this.fire; let to = 0; if (f) { f.t += dt; if (f.t > f.len || (car.thrIn ?? car.thr) > .35 || !car.s.flare) this.fire = null; else if (f.t > 0) to = f.k * Math.min(1, (1 - f.t / f.len) * 3.5); }
+    this.calm = this.fire ? 1.6 : Math.max(0, (this.calm || 0) - dt);
     this.flame += (to - this.flame) * (1 - Math.exp(-dt * (to > this.flame ? 22 : 12))); if (this.flame < .004) this.flame = 0;
   }
   // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.
