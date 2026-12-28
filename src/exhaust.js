@@ -16,10 +16,10 @@ const DRAW = {
 };
 const MOOD = [['bajos', 'bajos', 'bajos', 'unAlto'], ['tandas', 'alterna', 'altosBajos', 'bajosAltos', 'unAlto', 'unBajo'], ['altos', 'altos', 'unBajo', 'altosBajos', 'tandas']];   // pocas, medias y muchas vueltas
 export class Exhaust {
-  constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = 0; this.out = []; this.tuned = true; this.flame = 0; this.fire = null; }
+  constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = this.rest = 0; this.out = []; this.tuned = true; this.flame = 0; this.fire = null; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
   update(dt, car) {
-    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt;
+    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt; this.rest -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
       if (this.calm > 0 && car.gear < this.gear);      // con la llama encendida o recién apagada, reducir no petardea
@@ -32,8 +32,8 @@ export class Exhaust {
       this.gear = car.gear;
     }
     if (this.thr > .45 && thr < .15) this.armed = .35; this.thr += (thr - this.thr) * Math.min(1, dt * 9); if (this.armed > 0) this.armed -= dt;
-    if (this.armed > 0 && thr < .15 && r > .42 / K ** .5 && this.heat > .28 / K && this.cool <= 0) {
-      this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (car.s.flare) this._flare(r, car.gear); else if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
+    if (this.armed > 0 && thr < .15 && r > .42 / K ** .5 && this.heat > .28 / K && (car.s.flare ? this.rest : this.cool) <= 0) {
+      this.armed = 0; this.cool = this.rest = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (car.s.flare) this._flare(r, car.gear); else if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
       while (t < len) { const f = 1 - t / len; this.q.push({ t, size: (.25 + .75 * R() ** 1.6) * (.45 + .55 * f) }); if (R() < .3) this.q.push({ t: t + .028 + .02 * R(), size: .3 + .3 * R() }); t += (.035 + .13 * R() ** 1.4) / (.35 + .65 * f); } }
     }
     this.lim = car.cut > 0 ? (this.lim || 0) + dt : Math.max(0, (this.lim || 0) - dt * .5);          // solo si se queda contra el corte, no al rozarlo antes de cambiar
@@ -45,10 +45,12 @@ export class Exhaust {
   // el fuego; al apagarse quedan muy pocos. Cada vez distinto: cuántos antes, en cuál prende, cuánto aguanta y el ritmo.
   _flare(r, gear) {
     const R = this.rnd, c = (x) => Math.max(0, Math.min(1, x)), P = c((r - .5) / .4) * ([0, .3, .5][gear] ?? 1) * c(this.heat * 1.25), hold = gear > 2 && r > .93 && this.heat > .5, gap = .10 + .07 * R();
-    const add = (t, size, bang, dark) => this.q.push({ t, size, bang, dark, lift: true }), loose = (t, f) => { for (let i = R() * 2.4 | 0; i > 0; i--) add(t + .03 + .09 * R(), (.25 + .3 * R()) * f, false, true); };
-    let t = .05; if (!hold) { const len = .3 + (.6 + 1.2 * R()) * P; for (; t < len; t += gap * (.8 + 1.2 * R())) { const f = 1 - .6 * t / len, fire = R() < .35 * P; add(t, (.6 + .4 * R()) * f * (.6 + .4 * P), fire || (t < .06 && R() < .6), !fire); loose(t, f); } return; }
+    const add = (t, size, bang, dark, amp = 1.2) => this.q.push({ t, size, bang, dark, amp, lift: true }), loose = (t, f) => { for (let i = R() * 2.4 | 0; i > 0; i--) add(t + .03 + .09 * R(), (.25 + .3 * R()) * f, false, true); };
+    let t = .05; if (!hold) {      // sin llama: pocos, pero secos y claros (amp), y alguno con fogonazo
+      for (let n = 2 + (R() * (1.5 + 2.5 * P) | 0), i = 0; n > 0; n--, i++, t += gap * (.9 + 1.5 * R())) { const fire = R() < .15 + .25 * P; add(t, (.72 + .28 * R()) * (1 - .06 * i), fire || R() < .35, !fire, 1.5); if (R() < .3) add(t + .04 + .05 * R(), .5, false, true, 1.3); } return; }
     for (let n = 2 + (R() * 6 | 0); n > 0; n--) { const fire = R() < .45; add(t, fire ? .75 + .25 * R() : .5 + .35 * R(), fire || R() < .3, !fire); if (n > 1) loose(t, 1); t += gap * (.7 + 1.1 * R()); }
-    const len = .7 + 1.9 * R(); add(t, 1, true); this.fire = { t: -t - .02, len, k: 1 }; t += len + .10 + .06 * R();      // el que prende la llama; mientras dura no hay petardazos
+    const len = (.45 + .9 * c((r - .93) / .07) + .35 * Math.min(2, gear - 3)) * (.35 + .65 * c((this.heat - .5) / .45)) * (.65 + .8 * R()); add(t, 1, true);      // más larga cuanto más arriba, más larga la marcha y más rato a fondo
+    this.fire = { t: -t - .02, len, k: 1 }; t += len + .10 + .06 * R();      // el que prende la llama; mientras dura no hay petardazos
     for (let n = 1 + (R() * 3 | 0), f = .75; n > 0; n--, f *= .75, t += gap * (1 + 1.2 * R())) add(t, f * (.8 + .2 * R()), R() < .4, R() < .8);
   }
   // La llama que se queda: prende tras el primer estallido, aguanta y se va encogiendo; al volver a dar gas se apaga

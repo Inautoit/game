@@ -45,7 +45,7 @@ export class EngineSound {
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
-    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.snaps.length ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
+    const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.snaps.length ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size) * (p.amp || 1), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
     const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
     if (this.loud) {                                                 // chasquido propio encima y el motor se aparta un instante
       if (this.snaps.length) go(this.snaps[Math.random() * this.snaps.length | 0], .8 + Math.random() * .3, a * .8); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - .6 * p.size, t, .004); d.setTargetAtTime(1, t + .04, .03);
@@ -111,8 +111,8 @@ export class Audio {
   update(car, near, inside, env) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, v, k = .04) => p.setTargetAtTime(v, t, k), r = car.rpm / 3000, th = car.shift ? .1 : car.thr, v = car.v.length();
     // Llamarada: golpe de aire al prender y luego soplete que aletea, grave con algo de siseo
-    const fl = car.flame || 0; if (fl < .01) this.lit = t; const kf = fl * (inside ? .4 : 1) * (1 + .7 * Math.exp(-(t - (this.lit ?? t)) * 7)), fz = .72 + .16 * Math.sin(t * 71) + .12 * Math.sin(t * 113 + 1) + .22 * (Math.random() - .5);
-    S(this.blaze.g, kf * fz * 5, .012); S(this.blaze.f, 330 + 260 * fz, .02); S(this.lick.g, kf * fz * fz * 1.1, .012);
+    const fl = car.flame || 0; if (fl < .01) { this.lit = t; this.tone = .75 + .55 * Math.random(); } const kf = fl * (inside ? .4 : 1) * (1 + .7 * Math.exp(-(t - (this.lit ?? t)) * 7)), fz = .72 + .16 * Math.sin(t * 71) + .12 * Math.sin(t * 113 + 1) + .22 * (Math.random() - .5);
+    S(this.blaze.g, kf * fz * 5, .012); S(this.blaze.f, (330 + 260 * fz) * (this.tone || 1), .02); S(this.lick.g, kf * fz * fz * 1.1, .012);
     if (env) { this._place(env, inside, t); S(this.hiss.g, env.wet * a0(car) * clamp((v - 2) / 55, 0, .32) * (inside ? .55 : 1)); }
     if (this.eng) this.eng.update(car, inside); const sy = this.eng ? 0 : 1; S(this.e1.s.playbackRate, r, .02); S(this.e2.s.playbackRate, r, .02); S(this.e1.g, sy * (.34 - th * .1)); S(this.e2.g, sy * (.05 + th * .36)); S(this.lp.frequency, lerp(420, 1500, clamp(r / 2.3, 0, 1)) * (1 + th * 1.4) * (inside ? .5 : 1));
     S(this.wind.g, clamp(v * v / 5200, 0, .5) * (inside ? .5 : 1)); S(this.wind.f, 320 + v * 14); const g = car.wheels.filter((w) => w.on && w.kind).length / 4, a = car.wheels.filter((w) => w.on && !w.kind).length / 4; const ro = clamp(car.rough || 0, 0, 2); S(this.roll.g, a * clamp(v / 60, 0, .5) * (.85 + .5 * ro) + g * clamp(v / 30, 0, .5)); S(this.roll.f, 230 + 60 * ro); S(this.gravel.g, g * clamp(v / 22, 0, .45));

@@ -15,5 +15,5 @@ for (const [v, st] of [[15, .7], [25, .6], [33, 1]]) { const c = mk(); c.reset(0
 { const c = mk(); c.reset(0, 0, 0, 20); c.pos.y += 1.5; run(c, 4, { thr: .3 }); ok('salto de 1,5 m: queda derecho', c._.u.y, .98, 1, ''); }
 { // petardazos: a fondo hasta 120, soltar gas; en crucero suave no debe sonar nada
   let seed = 7; const c = run(mk(), 1, {}), x = new Exhaust(() => (seed = (seed * 16807) % 2147483647) / 2147483647), n = (t, f) => { let k = 0, b = 0; for (let i = 0; i < t * 60; i++) { c.update(dt, C(f)); for (const p of x.update(dt, c)) { k++; if (p.bang) b++; } } return [k, b]; };
-  const a = n(7, { thr: 1 }); ok('a fondo: golpes en los cambios', a[1], 1, 8, ''); const l = n(2.5, {}); ok('soltar gas: petardazos', l[0], 6, 45, ''); n(12, { brk: .25 }); n(3, {}); const q = n(12, { thr: .22 }); ok('paseo suave: silencio', q[0], 0, 1, ''); }
+  const a = n(7, { thr: 1 }); ok('a fondo: golpes en los cambios', a[1], 1, 8, ''); const l = n(2.5, {}); ok('soltar gas: petardazos', l[0], car.s.flare ? 2 : 6, 45, ''); n(12, { brk: .25 }); n(3, {}); const q = n(12, { thr: .22 }); ok('paseo suave: silencio', q[0], 0, 1, ''); }
 process.exit(fail ? 1 : 0);
