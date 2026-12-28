@@ -19,7 +19,7 @@ export class Exhaust {
   constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = this.rest = 0; this.out = []; this.tuned = true; this.flame = 0; this.fire = null; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
   update(dt, car) {
-    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.gear = car.gear; return car.s.corte ? this._limit(dt, car, thr) : out; } this.cool -= dt; this.rest -= dt;
+    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.gear = car.gear; return car.s.corte ? this._late(dt, car, thr, r, this._limit(dt, car, thr)) : out; } this.cool -= dt; this.rest -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
       if (this.calm > 0 && car.gear < this.gear);      // con la llama encendida o recién apagada, reducir no petardea
@@ -64,6 +64,16 @@ export class Exhaust {
     const R = this.rnd, out = this.out, n = car.cuts || 0; if (n === this.cuts) return out; const first = this.cuts !== undefined; this.cuts = n;
     if (first && !car.shift && thr > .6) { const bang = R() < .22; out.push({ t: 0, amp: bang ? 1.4 : 1.75, size: bang ? .5 : .36 + .18 * R(), bang, dark: R() < .45, side: R() < .5 ? 1 : -1 }); }
     return out;
+  }
+  // Supra al soltar muy arriba: cuando acaba el stu-tu-tu, unos petarditos flojos y luego uno o dos gordos, secos y con chispazo. Al volver a dar gas se callan.
+  _late(dt, car, thr, r, out) {
+    const R = this.rnd; if (thr > .6 && r > .5 && !car.shift) this.push = Math.min(1, (this.push || 0) + dt * 2); else if (thr > .15) this.push = Math.max(0, (this.push || 0) - dt);
+    if (thr > .3) this.q.length = 0;
+    if (thr < .15 && this.push) { if (r > .88 && this.push > .6 && car.gear > 0) {
+      let t = .42 + .1 * R(); for (let n = 3 + (R() * 4 | 0); n > 0; n--, t += .06 + .11 * R() ** 1.3) this.q.push({ t, size: .15 + .25 * R(), amp: .75, bang: false, dark: true });
+      t += .1 + .25 * R(); this.q.push({ t, size: 1, amp: 3, bang: true, seco: true }); if (R() < .45) this.q.push({ t: t + .13 + .4 * R(), size: .9 + .1 * R(), amp: 2.8, bang: true, seco: true });
+    } this.push = 0; }
+    for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } this.q = this.q.filter((p) => p.t > 0); return out;
   }
   // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.
   _crackle(r, len, t) {
