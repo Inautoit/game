@@ -30,17 +30,18 @@ export class Vehicle {
     const d = 1.4, hf = this.ground(x + Math.sin(heading) * d, z + Math.cos(heading) * d), hb = this.ground(x - Math.sin(heading) * d, z - Math.cos(heading) * d);
     this.q.multiply(new THREE.Quaternion().setFromAxisAngle(this._.a.set(1, 0, 0), -Math.atan2(hf - hb, 2 * d)));
     this.v.set(Math.sin(heading) * speed, 0, Math.cos(heading) * speed); this.w.set(0, 0, 0); this.gear = 1; this.steer = 0; this.flip = 0;
-    for (const w of this.wheels) { w.om = speed / this.R; w.comp = .08; w.c = 0; }
+    for (const w of this.wheels) { w.om = speed / this.R; w.comp = .08; w.c = 0; w.b = undefined; w.jolt = 0; } this.rough = 0;
   }
   get speed() { return this.v.dot(this._.a.set(0, 0, 1).applyQuaternion(this.q)); }
   get heading() { const f = this._.a.set(0, 0, 1).applyQuaternion(this.q); return Math.atan2(f.x, f.z); }
 
   // c: {thr 0..1, brk 0..1, steer -1..1 (+ izquierda), hand}
   update(dt, c) {
-    const n = Math.max(1, Math.ceil(dt / .0022)), h = dt / n; this.impact = 0; this.pv = this._.pv.copy(this.v);
+    const n = Math.max(1, Math.ceil(dt / .0022)), h = dt / n; this.impact = 0; this.pv = this._.pv.copy(this.v); for (const w of this.wheels) w.jolt = 0;
     this.cut = 0; this._controls(dt, c);
-    for (let i = 0; i < n; i++) { if (i % 3 === 0) this._contacts(); this._step(h); }
+    for (let i = 0; i < n; i++) { if (i % 3 === 0) this._contacts(h * 3); this._step(h); }
     this.g.subVectors(this.v, this.pv).divideScalar(dt * 9.81);
+    let j = 0; for (const w of this.wheels) j += w.jolt * .25; this.rough = lerp(this.rough || 0, j, 1 - Math.exp(-dt * 9));      // lo movido que va el suelo, en m/s
     for (const w of this.wheels) w.spin = (w.spin + w.om * dt) % 6.283185;
     this.flip = this._.u.y < .35 && this.v.length() < 3 ? this.flip + dt : 0;
     if (!isFinite(this.pos.x + this.v.x + this.w.x + this.q.x)) this.reset(this.safe?.x || 0, this.safe?.z || 0, 0); else if (this._.u.y > .8) this.safe = { x: this.pos.x, z: this.pos.z };
@@ -77,12 +78,12 @@ export class Vehicle {
     const S = this.s, g = this.gear + d; if (this.auto || this.gear < 1 || g < 1 || g > S.gears.length) return false; if (this.shift) { this.pend = d; this.pendT = .4; return true; }
     const r = this._road() * S.gears[g - 1]; if (d < 0 ? r > S.red + 50 : r < 1200) return false; this._to(g); return true;
   }
-  _contacts() {
+  _contacts(dt = .0066) {
     const _ = this._, e = .45;
     for (const w of this.wheels) {
       _.r.copy(w.l).applyQuaternion(this.q).add(this.pos); const x = _.r.x, z = _.r.z;
-      const Y = this.pos.y; w.h = this.ground(x, z, Y); w.kind = this.ground.kind(); w.pud = this.wet > .05 && !w.kind ? this.puddle(x, z) * this.wet : 0; w.hx = x; w.hz = z; const a = this.ground(x + e, z, Y), b = this.ground(x, z + e, Y);
-      w.n.set(-(a - w.h) / e, 1, -(b - w.h) / e); if (w.n.lengthSq() > 3) w.n.set(0, 1, 0); w.n.normalize();
+      const Y = this.pos.y; const h0 = this.ground(x, z, Y); w.kind = this.ground.kind(); const b0 = this.ground.bump ? this.ground.bump(x, z) : 0; w.pud = this.wet > .05 && !w.kind ? this.puddle(x, z) * this.wet : 0; w.hx = x; w.hz = z; const a = this.ground(x + e, z, Y), b = this.ground(x, z + e, Y);
+      w.n.set(-(a - h0) / e, 1, -(b - h0) / e); if (w.on) w.jolt = Math.max(w.jolt, Math.min(4, Math.abs(b0 - (w.b ?? b0)) / dt)); w.b = b0; w.h = h0 + b0; if (w.n.lengthSq() > 3) w.n.set(0, 1, 0); w.n.normalize();
     }
   }
   _step(h) {

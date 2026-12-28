@@ -98,12 +98,21 @@ export class Audio {
   toggle() { this.on = !this.on; if (this.c) this.master.gain.setTargetAtTime(this.on ? 1 : 0, this.c.currentTime, .05); return this.on; }
   mute(m) { if (this.c) this.master.gain.setTargetAtTime(m || !this.on ? 0 : 1, this.c.currentTime, .08); }
   thump(v) { if (!this.c || this.c.currentTime - (this.lt || 0) < .12) return; const c = this.c, t = this.lt = c.currentTime, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); s.buffer = this.nb; f.type = 'lowpass'; f.frequency.value = 300 + v * 160; g.gain.setValueAtTime(clamp(v * .12, .05, 1.1), t); g.gain.exponentialRampToValueAtTime(.001, t + .15 + clamp(v * .03, 0, .4)); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random(), 1); }
+  // Juntas, parches y socavones: un golpe sordo por rueda, primero el eje delantero y luego el trasero
+  road(car, inside) {
+    if (!this.c) return; const c = this.c, t = c.currentTime;
+    car.wheels.forEach((w, i) => {
+      if (!w.on || w.kind || w.jolt < .55 || t < (w.tap || 0)) return; w.tap = t + .075; const v = clamp((w.jolt - .2) / 2, .22, 1), s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(), o = c.createOscillator(), og = c.createGain(), d = i > 1 ? .8 : 1;
+      s.buffer = this.nb; f.type = 'lowpass'; f.frequency.setValueAtTime((inside ? 420 : 900) + 700 * v, t); f.frequency.exponentialRampToValueAtTime(140, t + .07); g.gain.setValueAtTime((inside ? .75 : 1.3) * v * d, t); g.gain.exponentialRampToValueAtTime(.0008, t + .08 + .05 * v); s.connect(f).connect(g).connect(this.out); s.start(t, Math.random(), .2);
+      o.frequency.setValueAtTime(i > 1 ? 86 : 98, t); o.frequency.exponentialRampToValueAtTime(52, t + .09); og.gain.setValueAtTime((inside ? .8 : .9) * v * d, t); og.gain.exponentialRampToValueAtTime(.0008, t + .11); o.connect(og).connect(this.out); o.start(t); o.stop(t + .13);
+    });
+  }
   honk(far = 0, dur = .45) { if (!this.c || this.c.currentTime < (this.hb || 0)) return; const c = this.c, t = c.currentTime; this.hb = t + dur + .1; for (const f of [415, 520]) { const o = c.createOscillator(), g = c.createGain(), l = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; l.type = 'lowpass'; l.frequency.value = 2200; const a = .13 / (1 + far * .06); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .02); g.gain.setValueAtTime(a, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .06); o.connect(l).connect(g).connect(this.out); o.start(t); o.stop(t + dur + .1); } }
   update(car, near, inside, env) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, v, k = .04) => p.setTargetAtTime(v, t, k), r = car.rpm / 3000, th = car.shift ? .1 : car.thr, v = car.v.length();
     if (env) { this._place(env, inside, t); S(this.hiss.g, env.wet * a0(car) * clamp((v - 2) / 55, 0, .32) * (inside ? .55 : 1)); }
     if (this.eng) this.eng.update(car, inside); const sy = this.eng ? 0 : 1; S(this.e1.s.playbackRate, r, .02); S(this.e2.s.playbackRate, r, .02); S(this.e1.g, sy * (.34 - th * .1)); S(this.e2.g, sy * (.05 + th * .36)); S(this.lp.frequency, lerp(420, 1500, clamp(r / 2.3, 0, 1)) * (1 + th * 1.4) * (inside ? .5 : 1));
-    S(this.wind.g, clamp(v * v / 5200, 0, .5) * (inside ? .5 : 1)); S(this.wind.f, 320 + v * 14); const g = car.wheels.filter((w) => w.on && w.kind).length / 4, a = car.wheels.filter((w) => w.on && !w.kind).length / 4; S(this.roll.g, a * clamp(v / 60, 0, .5)); S(this.gravel.g, g * clamp(v / 22, 0, .45));
+    S(this.wind.g, clamp(v * v / 5200, 0, .5) * (inside ? .5 : 1)); S(this.wind.f, 320 + v * 14); const g = car.wheels.filter((w) => w.on && w.kind).length / 4, a = car.wheels.filter((w) => w.on && !w.kind).length / 4; const ro = clamp(car.rough || 0, 0, 2); S(this.roll.g, a * clamp(v / 60, 0, .5) * (.85 + .5 * ro) + g * clamp(v / 30, 0, .5)); S(this.roll.f, 230 + 60 * ro); S(this.gravel.g, g * clamp(v / 22, 0, .45));
     let sl = 0; for (const w of car.wheels) if (w.on && !w.kind) sl = Math.max(sl, clamp((w.rho - 1.05) * .8, 0, 1) * clamp(w.vs / 4, 0, 1)); S(this.sq.g, sl * .55, .05); S(this.sq2.g, sl * .3, .05); S(this.sq.f, 760 + v * 5); S(this.sq2.f, 1180 + v * 6);
     if (near) { const d = 1 / this.pan.refDistance; S(this.tr.g, clamp(near.v / 30, .02, .6)); S(this.te.g, .22); S(this.te.s.playbackRate, .4 + near.v / 30); if (this.pan.positionX) { S(this.pan.positionX, near.lx); S(this.pan.positionZ, near.lz); } else this.pan.setPosition(near.lx, 0, near.lz); } else { S(this.tr.g, 0); S(this.te.g, 0); }
   }

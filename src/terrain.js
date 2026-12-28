@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { clamp, lerp, sstep, noise, fbm, patch, G, AMBIENT, AMB_PARS } from './util.js';
 import { HW, TW } from './roads.js';
+import { bump, rough } from './bumps.js';
 
 export const N = 2048, C = 2.5, HALF = 2560, SIZE = 5120;
 const LEAF = 32;
@@ -51,7 +52,7 @@ export class Terrain {
   }
   // Suelo por el que se conduce: asfalto, arcén o monte. Devuelve la altura; this.kind = 0 asfalto, 1 grava, 2 campo
   ground(x, z, y) {
-    const r = this.roads.nearest(x, z, 16), t = this.h(x, z); this.kind = 2; if (!r) return t;
+    const r = this.roads.nearest(x, z, 16), t = this.h(x, z); this.kind = 2; this.near = r; if (!r) return t;
     if (r.tun) { if (y > r.y + 7 || r.dist > 12) return t; this.kind = 0; return r.y + sstep(HW + .1, HW + .4, r.dist) * .12; }
     const j = this.roads.junction(x, z); if (j) { r.dist = j.d; r.y = j.y; }
     if (r.e.lay && r.dist > HW - .1) r.dist = Math.max(0, r.dist - this.roads.bay(r));
@@ -59,6 +60,8 @@ export class Terrain {
     if (r.dist < HW + 1.6) { this.kind = 1; return lerp(r.y, t, (r.dist - HW) / 1.6); }
     return t;
   }
+  // Relieve fino del último punto consultado, el que solo notan las ruedas
+  bump(x, z) { const r = this.near; if (this.kind || !r) return rough(x, z, this.kind); return bump(r.s, r.lat, r.tun, lerp(r.e.fade[r.i], r.e.fade[r.i + 1], r.t)); }
   slope(x, z) { const d = 4; return Math.hypot(this.h(x + d, z) - this.h(x - d, z), this.h(x, z + d) - this.h(x, z - d)) / (2 * d); }
   // Densidad de bosque 0..1
   forest(x, z) {

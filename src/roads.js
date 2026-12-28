@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { WET } from './wet.js';
 import { TLAMP, TW } from './tunnels.js';
 import { clamp, lerp, sstep, noise, patch, GeoBuilder, vertexMat, canvasTex, rng } from './util.js';
+import { BUMPS } from './bumps.js';
 
 export const HW = 3.7;          // semiancho del asfalto
 export const LANE = 1.72;       // centro del carril respecto al eje
@@ -115,6 +116,7 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
     fpars: `precision highp sampler2DArray; uniform sampler2D tA, tN; uniform sampler2DArray tG; varying vec4 vR; varying vec3 vWP; centroid varying vec3 vT; float wetR; uniform float uWet; uniform highp samplerCube uProbe; uniform float uProbeK, uTime; float pud, wetK;
       ${WET}
       ${TLAMP}
+      ${BUMPS}
       float band(float d, float hw) { float a = fwidth(d) * .75 + .004; return 1. - smoothstep(hw - a, hw + a, abs(d)); }`,
     frag: [
       ['#include <map_fragment>', `gOpen = clamp(1. - vT.x, 0., 1.); gLamp = tunLamp(vR.y, vR.x, 0., vT.y, vT.z) * vT.x * 1.7;
@@ -125,17 +127,18 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
         vec3 c = a * (.72 + 1.05 * big.g / .3 * .3) * (1. - .16 * wear);
         float patchN = texture(tA, vWP.xz * .0061).g; c *= 1. - .22 * smoothstep(.33, .36, patchN);
         float wornN = texture(tA, vWP.xz * .11).g + texture(tA, vWP.zx * .45).g; float keep = smoothstep(.72, .52, wornN) * .35 + .6;
+        vec4 bp = bumps(vR.y, lat, vT.x, vR.w, a.g); c = mix(c, a * bp.w * (.8 + .5 * big.g), bp.y * .9);
         float edge = band(al - 3.3, .055);
         float dash = smoothstep(.0, .06, abs(mod(vR.y, 12.) - 6.) - 3.7);
         float solid = max(band(lat - .10, .042), band(lat + .10, .042));
         float mid = mix(band(lat, .055) * dash, solid, step(.5, vR.z));
         float ln = max(edge, mid) * vR.w * keep;
-        c = mix(c, vec3(.74, .73, .69), ln);
+        c = mix(c, vec3(.74, .73, .69), ln); c = mix(c, a * .22, bp.x * .85); c = mix(c, texture(tG, vec3(vWP.xz * .5, 4.)).rgb * .17, bp.z);
         float g = smoothstep(${HW - .16}, ${HW + .1}, al + (big.g - .3) * 1.6 + (a.g - .3) * .5);     // borde roto hacia la grava
         c = mix(c, texture(tG, vec3(vWP.xz * .3, 4.)).rgb * .8, g);
-        diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1;
+        diffuseColor.rgb = c; wetR = mix(mix(.86, .66, wear), .55, ln) + g * .1; wetR = mix(wetR, .5, bp.x * .7);
         pud = 0.; wetK = uWet * (1. - vT.x * smoothstep(0., 9., vT.y));
-        if (wetK > .001) { pud = smoothstep(1.12, 1.5, pudF(vWP.xz) + (big.g - .3) * .9 + (a.g - .3) * .35 + .12 * wear) * (1. - .85 * g) * smoothstep(.25, .9, wetK); wetK *= 1. - .42 * wear * (1. - pud) * smoothstep(.15, .5, big.g + a.g * .3); diffuseColor.rgb *= mix(1., mix(.50, .30, pud), wetK); wetR = mix(wetR, mix(mix(.34, .2, wear), .03, pud) + g * .3, wetK); }`],
+        if (wetK > .001) { pud = smoothstep(1.12, 1.5, pudF(vWP.xz) + (big.g - .3) * .9 + (a.g - .3) * .35 + .12 * wear) * (1. - .85 * g) * smoothstep(.25, .9, wetK); pud = max(pud, bp.z * smoothstep(.25, .9, wetK)); wetK *= 1. - .42 * wear * (1. - pud) * smoothstep(.15, .5, big.g + a.g * .3); diffuseColor.rgb *= mix(1., mix(.50, .30, pud), wetK); wetR = mix(wetR, mix(mix(.34, .2, wear), .03, pud) + g * .3, wetK); }`],
       ['#include <roughnessmap_fragment>', 'float roughnessFactor = wetR;'],
       ['#include <normal_fragment_maps>', `vec3 nT = texture(tN, vWP.xz * .21).xyz * 2. - 1.;
         if (wetK > .001) { nT.xy *= 1. - wetK * mix(.55, .97, pud); if (pud > .1 && length(vViewPosition) < 40.) { vec2 rr = waves(vWP.xz, uTime); nT.xy += vec2(rr.x, -rr.y) * .22 * pud; } }
