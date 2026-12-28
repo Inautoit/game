@@ -2,7 +2,7 @@ import { clamp, lerp } from './util.js';
 
 // Motor y escape: grabaciones reales de BMW (ver assets/README.md). Se cruzan bucles afinados a rpm fijas,
 // con gas y en retención. Viento, rodadura, chirrido, golpes y claxon se sintetizan.
-const FIRE = 1.4, WHIS = .3, VENT = 1.9, STU = 2;
+const FIRE = 1.4, WHIS = .3, VENT = 1.9, STU = 2, GORDO = .8;
 export class EngineSound {
   constructor(c, wav, info, out, loud = 0, direct = out) {          // loud: petardeo reforzado, que además se salta el compresor por `direct`
     const pcm = new Int16Array(wav.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
@@ -14,7 +14,7 @@ export class EngineSound {
     this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
     this.bovs = (info.bov || []).map(cut);                             // soplido del turbo al soltar gas o cambiar, si el coche lo trae grabado
-    this.stus = (info.stu || []).map(cut);
+    this.stus = (info.stu || []).map(cut); this.gordos = (info.gordo || []).map(cut);
     if (info.turbo) { this.whOut = c.createGain(); this.whOut.connect(direct); this.whis = loop(info.turbo[0]); this.whis.s.disconnect(); const g = c.createGain(); g.gain.value = 0; this.whis.s.connect(g).connect(this.whOut); this.whis.g = g.gain; }
     this.downs = (info.down || []).map((e) => ({ b: cut(e), r: e[2] })); this.dn = c.createGain(); this.dn.connect(this.popLp);      // reducciones reales, si el coche las trae grabadas
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop); const lo = Math.max(this.sets.exh[0].r, this.sets.on[0].r); this.k0 = lo < 1200 ? [0, 330] : [1000, 1100]; this.wob = 0;      // hasta dónde llega el ralentí: poco, si hay bucles propios a bajas vueltas
@@ -63,8 +63,9 @@ export class EngineSound {
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
+    if (p.seco && this.gordos.length) { const c = this.c, G = this.gordos, s = c.createBufferSource(), n = c.createGain(); let i = Math.random() * G.length | 0; if (i === this.lastG) i = (i + 1) % G.length; this.lastG = i; s.buffer = G[i]; s.playbackRate.value = .9 + Math.random() * .16; n.gain.value = GORDO * p.size; s.connect(n).connect(this.pop); s.start(t); return; }      // un petardazo grabado entero
     const c = this.c, set = p.bang ? this.bangs : this.pops; let i = Math.random() * set.length | 0; if (i === this.last) i = (i + 1) % set.length; this.last = i; const a = (p.bang ? 1.05 : .85) * (this.snaps.length ? .07 + .93 * p.size ** 1.35 : .25 + .75 * p.size) * (p.amp || 1), rate = (p.bang ? .72 : .82) + Math.random() * .3 - p.size * .06;
-    const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.seco) { go(this.pops[Math.random() * this.pops.length | 0], .8 + Math.random() * .1, a); go(this.bangs[(i + 1) % 3], .55 + Math.random() * .08, a * .8); } else if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
+    const go = (b, r, g) => { const s = c.createBufferSource(), n = c.createGain(); s.buffer = b; s.playbackRate.value = r; n.gain.value = g; s.connect(n).connect(this.pop); s.start(t); }; go(set[i], rate, a); if (p.size > .55) go(this.bangs[3], .5 + Math.random() * .1, a * .55);      // cuerpo grave de los fuertes
     if (this.loud) {                                                 // chasquido propio encima y el motor se aparta un instante
       if (this.snaps.length) go(this.snaps[Math.random() * this.snaps.length | 0], .8 + Math.random() * .3, a * .8); const d = this.duck.gain; d.cancelScheduledValues(t); d.setTargetAtTime(1 - .6 * p.size, t, .004); d.setTargetAtTime(1, t + .04, .03);
     }

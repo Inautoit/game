@@ -1,6 +1,6 @@
 """Banco de sonido del Toyota Supra, de una grabación real de un Supra turbo en un banco de potencia.
 
-Uso: python3 tools/build-sound-supra.py <carpeta con 496171.mp3 de Freesound>  (editboy23, CC0), 659544.mp3
+Uso: python3 tools/build-sound-supra.py <carpeta con 496171.mp3 de Freesound>  (editboy23, CC0), 659544.mp3, 675723.mp3 y 478756.mp3
 Tres acelerones de 2200 a 4400 rpm, una tirada larga a fondo de 3600 a más de 8000 y la caída al soltar gas. Seis en línea: 3 explosiones
 por vuelta. En la grabación no hay petardazos: los que da
 contra el corte son los del Golf R (golf.wav). El soplido de la descarga del turbo (bov) también sale de ella.
@@ -53,6 +53,16 @@ B = os.path.join(dst, 'golf'); J = json.load(open(B + '.json')); W = wave.open(B
 for q in J['pop']:
     if q[1] / OUT < .125: _put('pop', G[q[0]:q[0] + q[1]], peak=.9)
 for q in J['bang']: _put('bang', G[q[0]:q[0] + q[1]], peak=.95)
+# Petardo gordo al soltar muy arriba: petardazos reales de un coche (675723, craigsmith, CC0), enteros. Se grabaron en un sitio con mucho eco:
+# se deja el golpe y la cola cae en un cuarto de segundo. El chasquido del arranque lo refuerza otro estallido de escape (478756, richwise, CC0)
+def gordo(t, cola, crack):
+    x = load('675723', t - .06, t + .75, 60); e = np.sqrt(uniform_filter1d(x * x, 90)); k = int(np.argmax(e[:int(.1 * SR)] > .35 * e[:int(.12 * SR)].max())); x = x[max(0, k - 60):][:int(.62 * SR)]; s = np.arange(len(x)) / SR
+    y = x / np.sqrt(np.mean(x[:int(.05 * SR)] ** 2)) * (.72 * np.exp(-s / .032) + .28 * np.exp(-s / cola)); f = np.fft.rfftfreq(len(y), 1 / SR)
+    y = np.fft.irfft(np.fft.rfft(y) * 10 ** ((9 * np.exp(-np.log(np.maximum(f, 1) / 130) ** 2 / .5) + 3 * np.exp(-np.log(np.maximum(f, 1) / 2600) ** 2 / .5)) / 20), len(y))
+    c = load('478756', 6.62, 6.76, 200); m = int(np.argmax(abs(c))); c = c[m - 90:m + int(.03 * SR)]; c = c / abs(c).max() * np.exp(-np.maximum(0, np.arange(len(c)) - 90) / SR / .007); y[:len(c)] += c * crack * abs(y).max()
+    y = np.tanh(y / abs(y).max() * 1.7) * np.minimum(1, (s[-1] - s) / .06) * np.minimum(1, s / .0008); return np.interp(np.arange(0, len(y), SR / OUT), np.arange(len(y)), y)
+info['gordo'] = []
+for t, cola, crack in ((1.834, .10, .55), (4.036, .085, .6), (5.097, .075, .5), (5.847, .11, .6)): _put('gordo', gordo(t, cola, crack), peak=.95)
 # Stu-tu-tu: el aire que rebota contra el turbo al cerrar gas. Siete golpes seguidos, uno cada 0,05 s, de otro coche (659544, EwanPenman11, CC0); entre golpe y golpe se baja el ruido del coche que pasa
 def aleteo(a, b):
     x = load('659544', a - .1, b + .1, 1900); e = np.sqrt(uniform_filter1d(x * x, int(.009 * SR))); k = e / (uniform_filter1d(e, int(.055 * SR)) + 1e-9); x = (x * np.clip((k - .62) / .7, .04, 1) / (uniform_filter1d(e, int(.12 * SR)) + 1e-9) ** .6)[int(.1 * SR):int((b - a + .1) * SR)]
