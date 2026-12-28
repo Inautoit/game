@@ -38,3 +38,22 @@ def save(name):
     a = np.concatenate(bank); pcm = (np.clip(a, -1, 1) * 32767).astype('<i2').tobytes(); os.makedirs(dst, exist_ok=True)
     head = b'RIFF' + (36 + len(pcm)).to_bytes(4, 'little') + b'WAVEfmt ' + (16).to_bytes(4, 'little') + b'\1\0\1\0' + OUT.to_bytes(4, 'little') + (OUT * 2).to_bytes(4, 'little') + b'\2\0\x10\0data' + len(pcm).to_bytes(4, 'little')
     open(f'{dst}/{name}.wav', 'wb').write(head + pcm); json.dump(info, open(f'{dst}/{name}.json', 'w')); print('total', round(len(a) / OUT, 1), 's', len(pcm) // 1024, 'KB', {k: len(v) for k, v in info.items() if k != 'sr'})
+
+def seg(i, a, b, pts, m=.07, n=8192, orden=3, hp=28):
+    """Vueltas cerca de un trazo [(segundo, rpm)...], por programación dinámica sobre los medios órdenes. Devuelve sonido y frecuencia de las explosiones."""
+    x = load(i, a, b, hp); f, t, F = stft(x, SR, nperseg=n, noverlap=n - 256, nfft=32768); S = np.log(abs(F) + 1e-5); S -= uniform_filter1d(S, 121, axis=0); K = np.arange(2, 25); w = np.where(K % (2 * orden) == 0, 2., np.where(K % orden == 0, .9, .25))
+    g = np.interp(t + a, *zip(*pts)); r = np.linspace(1 - m, 1 + m, 57); c = np.outer(g, r) / 120; j = np.arange(len(t)); s = sum(q * S[np.round(k * c / f[1]).astype(int), j[:, None]] for k, q in zip(K, w)) / w.sum()
+    cost, back = s[0], []
+    for q in s[1:]: C = cost[None] - 3 / m * abs(r[:, None] - r[None]); back.append(C.argmax(1)); cost = C.max(1) + q
+    p = [int(cost.argmax())]
+    for q in back[::-1]: p.append(int(q[p[-1]]))
+    o = savgol_filter(g * r[p[::-1]], 31, 2); v = np.interp(np.arange(len(x)) / SR, t, o); print(f'{i} {a}-{b} s', 'rpm', *(int(q) for q in v[:: len(v) // 8]), 'nitidez %.2f' % (cost.max() / len(s))); return flat(x), v / 60 * orden
+def timbre(y, w=1.25):
+    """Envolvente del espectro."""
+    f = np.fft.rfftfreq(len(y), 1 / OUT); P = abs(np.fft.rfft(y)) ** 2; q = np.geomspace(30, 15000, 80); e = [np.mean(P[(f > v / w) & (f < v * w)]) + 1e-9 for v in q]; return lambda h: np.exp(np.interp(np.log(np.maximum(h, 1)), np.log(q), np.log(np.sqrt(e))))
+def arriba(y, r0, r, k=.6):
+    """El mismo bucle a otras vueltas: sube el tono de las explosiones, no del todo el del escape."""
+    n = round(len(y) * r0 / r); Y = np.fft.rfft(y); z = np.zeros(n // 2 + 1, complex); m = min(len(Y), len(z)); z[:m] = Y[:m]; f = np.arange(len(z)) * OUT / n; T = timbre(y); z *= (T(f) / T(f * r0 / r)) ** k; z[f > 14000] = 0; return np.fft.irfft(z, n)
+def pureza(y, r):
+    """Parte de la energía que cae en los órdenes del motor."""
+    q = np.tile(y, 6); P = abs(np.fft.rfft(q * np.hanning(len(q)))) ** 2; f = np.fft.rfftfreq(len(q), 1 / OUT); h = r / 120; m = (f > h * 2) & (f < 1500); return float(P[m & (abs(f / h - np.round(f / h)) < .08)].sum() / P[m].sum())

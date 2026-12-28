@@ -85,3 +85,9 @@ Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin
 
 `r8.glb` y `r8_atlas.jpg` los genera `tools/build-r8.py` a partir de [Audi R8 3D model](https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c) de IPfuentes (Objaverse). Licencia [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/): citar al autor. Cambios: escalado, piezas fundidas y simplificadas, materiales rehechos, interior y frenos añadidos.
 `snd/r8.*` lo genera `tools/build-sound-r8.py` con las grabaciones de Freesound 429099 de ikbenraar (Audi R8 en el circuito de Zolder, motor con carga) y 457733 de Jonas_Jocys (Audi R8 en parado: ralentí, retención y petardazos), ambas CC BY.
+
+`supra.glb` y `supra_atlas.jpg` los genera `tools/build-supra.py` a partir de un Supra MK4 de Harsh Wakchaure (rogerharsh_w), aportado por el dueño del proyecto. **Licencia por confirmar antes de abrir el juego a todo el mundo.** Volante a la derecha, como el original.
+`snd/supra.*` lo genera `tools/build-sound-supra.py` con [Import car revs on Chassis Dyno with Turbo](https://freesound.org/people/editboy23/sounds/496171/) de editboy23 (CC0): un Supra turbo en banco de potencia. El ralentí se saca del tramo de 2200 rpm.
+
+`gtr.glb` y `gtr_atlas.jpg` los genera `tools/build-gtr.py` a partir de un Nissan GT-R R35 aportado por el dueño del proyecto. **Autor y licencia por confirmar antes de abrir el juego a todo el mundo.**
+`snd/gtr.*` lo genera `tools/build-sound-gtr.py` con las grabaciones 754775 y 754776 de EvanBoyerman en Freesound (CC BY 4.0). **No son de un GT-R**, sino de otro V6 de 3,2 litros; por encima de 5150 rpm se extiende por síntesis.

@@ -33,6 +33,20 @@ export const CARS = {
     phys: { crackle: 1.25, m: 1700, I: [2350, 2550, 600], R: .3213, zf: 1.2018, zr: -1.4582, xw: .7982, zo: 0, gears: [3.9, 2.6, 1.9, 1.48, 1.2, 1, .84], final: 3.7, rev: -3.5, idle: 805, red: 8600, up: 8450, front: .3, eff: .85, shiftT: .1, lc: 1700, down: 7300, drag: .44, tc: .13, tcK: 3, grip: 1.09, gx: 1.1, vmax: 87.8, brake: [3700, 2300],
       torque: [[0, 150], [1000, 300], [2000, 390], [3500, 450], [5000, 500], [6500, 530], [7500, 490], [8000, 461], [8600, 415], [8900, 0]] },
   },
+  gtr: {
+    name: 'Nissan GT-R', sub: 'GT-R R35: V6 3.8 biturbo, 600 CV, tracción total y cambio de doble embrague', glb: 'gtr.glb', snd: 'gtr', vol: 1.08, color: '#6f757b', eye: [.347, 1.12, -.02], pipes: [.55, .68, .3, -2.25],
+    screens: [[.347, .935, .546, -.23, 0, .24, .095], [0, .845, .535, -.08, -.1, .19, .11]],
+    colors: [['#6f757b', 'Gris Gun Metallic'], ['#eceeee', 'Blanco Perla'], ['#0a0b0d', 'Negro Jet'], ['#0f3fae', 'Azul Bayside'], ['#a50d14', 'Rojo Vibrant'], ['#3a1a5c', 'Morado Midnight'], ['#c4510d', 'Naranja Katsura'], ['#a9adb0', 'Plata Super Silver']],
+    phys: { crackle: 0, m: 1740, I: [2700, 2950, 680], R: .3546, zf: 1.3606, zr: -1.3606, xw: .845, zo: .15, gears: [4.056, 2.301, 1.595, 1.248, 1.001, .796], final: 3.7, rev: -3.5, idle: 750, red: 7000, up: 6850, front: .3, eff: .95, shiftT: .08, lc: 3000, down: 6300, drag: .43, tc: .13, tcK: 3, grip: 1.12, gx: .9, vmax: 87.5, brake: [3900, 2300],
+      torque: [[0, 150], [1000, 280], [2000, 450], [3000, 600], [3600, 652], [5600, 652], [6400, 640], [6800, 615], [7100, 560], [7300, 0]] },
+  },
+  supra: {
+    name: 'Toyota Supra', sub: 'Supra MK4: 2JZ-GTE 3.0 biturbo de seis en línea, 330 CV, propulsión trasera y cambio manual', glb: 'supra.glb', snd: 'supra', vol: .97, color: '#d2450a', eye: [-.35, 1.06, -.17], pipes: [.55, .55, .27, -2.2],
+    screens: [[-.35, .827, .445, -.2, 0, .21, .085], [.06, .80, .43, -.45, .25, .17, .1]],
+    colors: [['#d2450a', 'Naranja'], ['#b20f12', 'Rojo Renaissance'], ['#eceeee', 'Blanco Super White'], ['#0a0b0d', 'Negro'], ['#9ba0a4', 'Plata Alpine'], ['#123a8c', 'Azul Royal Sapphire'], ['#e0b40c', 'Amarillo Solar'], ['#3c4146', 'Gris Quicksilver']],
+    phys: { crackle: 0, m: 1570, I: [2350, 2550, 580], R: .3375, zf: 1.2888, zr: -1.2888, xw: .7646, zo: .06, gears: [3.827, 2.36, 1.685, 1.312, 1, .793], final: 3.266, rev: -3.28, idle: 700, red: 6900, up: 6700, front: 0, eff: .9, shiftT: .26, drag: .4, tc: .13, tcK: 3, grip: 1.06, gx: 1.6, vmax: 79, brake: [3400, 1900],
+      torque: [[0, 130], [1000, 220], [2000, 330], [3000, 400], [3600, 441], [4800, 441], [5600, 414], [6400, 350], [6900, 310], [7200, 0]] },
+  },
 };
 // Siguiente coche: pasa a CARS cuando esté su modelo (assets/car/i30n.glb). Ejes, ojo, escapes y colores se ajustan con él.
 export const NEXT = {

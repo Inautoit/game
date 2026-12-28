@@ -12,6 +12,7 @@ export class EngineSound {
     // petardazos y brap: directos y sin eco propio; en los túneles resuenan con el resto del coche
     this.pop = c.createGain(); this.popLp = F('lowpass', 9000); this.pop.gain.value = loud || 1; this.pop.connect(this.popLp).connect(direct); this.brapIn = c.createGain(); this.brapIn.gain.value = loud || 1; this.brapLp = F('lowpass', 9000); this.brapIn.connect(this.brapLp).connect(direct);
     const loop = (e) => { const s = c.createBufferSource(), g = c.createGain(); s.buffer = cut(e); s.loop = true; g.gain.value = 0; s.connect(g).connect(this.bus); s.start(0, Math.random() * s.buffer.duration); this.live = (this.live || []).concat(s); return { r: e[2], s, g: g.gain, v: 0 }; };
+    this.bovs = (info.bov || []).map(cut);                             // soplido del turbo al soltar gas o cambiar, si el coche lo trae grabado
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop);
   }
   stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
@@ -21,6 +22,7 @@ export class EngineSound {
     const S = this.sets, r = car.rpm, k = clamp((r - 1000) / 1100, 0, 1), pdk = car.s.down, up2 = pdk && car.shift && !car.blip, load = (this.load = lerp(this.load ?? 0, car.blip ? 1 : car.shift ? car.thr * (car.s.glide || .15) : car.cut ? .1 : car.thr, .35)), up = clamp((r - 1500) / 5500, 0, 1);
     this._mix(S.idle, r, Math.sqrt(1 - k) * .5); this._mix(S.on, r, Math.sqrt(k * clamp(load * 1.15, 0, 1)) * (.75 + .55 * up)); const c = Math.sqrt(k * (1 - clamp(load * 1.05, 0, 1))), hi = clamp((r - 3300) / 1000, 0, 1);
     this._mix(S.off, r, c * Math.sqrt(hi) * .55); this._mix(S.exh, r, (inside ? .5 : 1) * (c * (.75 - .35 * hi) + k * load * .42));
+    if (this.bovs.length) { const g = car.shift ? 0 : car.thr; this.boost = lerp(this.boost ?? 0, g * clamp((r - 2200) / 1800, 0, 1), g > .3 ? .03 : .08); if (g < .25 && this.boost > .45 && t > (this.bt || 0)) { this.bt = t + .7; const s = this.c.createBufferSource(), a = this.c.createGain(); s.buffer = this.bovs[0]; s.playbackRate.value = .94 + Math.random() * .12; a.gain.value = .34 * this.boost * (inside ? .7 : 1); this.boost = 0; s.connect(a).connect(this.pop); s.start(t); } }
     for (const n in S) for (const l of S[n]) { l.g.setTargetAtTime(l.v, t, .025); l.s.playbackRate.setTargetAtTime(clamp(r / l.r, .5, 1.6), t, .012); }
     const gl = car.shift && car.s.glide; this.bus.gain.setTargetAtTime((inside ? .62 : .8) * (gl ? .6 : up2 ? .72 : car.blip ? 1.5 : 1), t, pdk ? .016 : gl ? .04 : .07);      // doble embrague: corte seco al subir, golpe de gas al bajar
     this.lp.frequency.setTargetAtTime(car.s.open || (inside ? 1500 : 3800) + load * (inside ? 1700 : 5200), t, .05);      // open: filtro fijo, sin apagar el sonido por dentro ni al soltar gas
