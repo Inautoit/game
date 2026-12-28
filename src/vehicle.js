@@ -51,9 +51,10 @@ export class Vehicle {
     const max = lerp(.60, .075, clamp(av / 48, 0, 1) ** .62), left = _.l.set(1, 0, 0).applyQuaternion(this.q), beta = av > 4 ? Math.atan2(this.v.dot(left), av) : 0;
     let tgt = c.steer * max; if (this.assist && v > 6) tgt += clamp(beta * .75, -.32, .32) - clamp(this.w.y * .012, -.05, .05);
     const rate = (Math.abs(tgt) < Math.abs(this.steer) ? 3.4 : 2.1) * dt * (c.analog ? 2 : 1); this.steer += clamp(tgt - this.steer, -rate, rate);
-    // marcha atrás automática
+    // marcha atrás automática: ya parado, al volver a pisar el freno o si se mantiene un segundo; si no, metería marcha atrás frenando
     let thr = c.thr, brk = c.brk;
-    if (this.gear > 0 && v < .6 && brk > .1 && thr < .1) this.gear = -1; else if (this.gear < 0 && v > -.6 && thr > .1) this.gear = 1;
+    if (brk < .1) this.halt = 0; else if (this.halt < 0) { if (Math.abs(v) < .25) this.halt = Math.min(0, this.halt + dt) || 9; } else if (!this.halt) this.halt = Math.abs(v) < .6 ? 9 : -1;
+    if (this.gear > 0 && v < .6 && brk > .1 && thr < .1 && this.halt > 0) this.gear = -1; else if (this.gear < 0 && v > -.6 && thr > .1) this.gear = 1;
     if (this.gear < 0) [thr, brk] = [brk, thr];
     this.thrIn = thr; this.brk = brk; this.hand = c.hand ? 1 : 0; this.thr += clamp(thr - this.thr, -8 * dt, 6 * dt);
     // cambio automático
@@ -66,11 +67,11 @@ export class Vehicle {
     if (this.auto && this.gear > 0 && !this.shift && this.wheels[2].on) {
       const S = this.s, GEARS = S.gears, up = lerp(2500, S.up, clamp(this.thr * 1.1, 0, 1)), g = this.gear, road = av / this.R * S.final * 9.549;
       if (g < GEARS.length && road * GEARS[g - 1] > (thr < .15 && this.sport > 0 ? S.up : up) && !this.hold && Math.abs(beta) < .2) { this.gear++; this.from = this.rpm; this.shift = this.shLen = S.shiftT; this.hold = .6; }
-      else if (g > 1 && road * GEARS[g - 2] < lerp(2100, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7)) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if (S.down || S.real || S.golpe) this.blip = .17; }
+      else if (g > 1 && road * GEARS[g - 2] < (g === 2 && !S.down && this.thr < .5 ? lerp(1300, 2300, brk) : lerp(g === 2 ? 1300 : 1650, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7))) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if ((S.down || S.real || S.golpe) && road * GEARS[this.gear - 1] > 2700) this.blip = .17; }
     }
   }
   _road() { return Math.abs(this.speed) / this.R * this.s.final * 9.549; }
-  _to(g) { const S = this.s, dn = g < this.gear; this.gear = g; this.from = this.rpm; this.shift = this.shLen = !dn ? S.shiftT : S.glide ? .24 : S.down ? .1 : .14; this.hold = .6; if (dn && (S.down || S.real || S.golpe)) this.blip = .17; }
+  _to(g) { const S = this.s, dn = g < this.gear; this.gear = g; this.from = this.rpm; this.shift = this.shLen = !dn ? S.shiftT : S.glide ? .24 : S.down ? .1 : .14; this.hold = .6; if (dn && (S.down || S.real || S.golpe) && this._road() * S.gears[g - 1] > 2700) this.blip = .17; }
   // Cambio manual, d: 1 sube, -1 baja. Devuelve false si el motor se pasaría de vueltas o se ahogaría
   sel(d) {
     const S = this.s, g = this.gear + d; if (this.auto || this.gear < 1 || g < 1 || g > S.gears.length) return false; if (this.shift) { this.pend = d; this.pendT = .4; return true; }

@@ -14,8 +14,12 @@ f2 = track(de2, 290, tol=.03)
 for n, f in (('baja', fl), ('media', fm), ('alta', ft), ('retención', fd), ('retención 2', f2)): print(n, 'rpm', *(int(v * 20) for v in f[:: len(f) // 7]))
 L, M, T, D, D2 = map(flat, (low, mid, top, dec, de2))
 # ralentí del S55
-i = load(M4, 194.6, 198.6, 30); n0 = int(SR * 2.2); ac = [float(np.dot(i[:n0], i[k:k + n0])) for k in range(int(SR * .13), int(SR * .19))]; per = int(SR * .13) + int(np.argmax(ac)); print('ciclo de ralentí', round(per / SR, 4), 's ->', round(120 / per * SR), 'rpm')
-per = per / SR; k = int(2.1 / per); R = loop(i, np.full(len(i), 6 / per), 120 / per, k * per); put('idle', R, round(120 / per)); TR = timbre(R)
+i = load(M4, 20.5, 31.5, 30); m = int(SR * .5); I = np.fft.rfft(i, 2 ** 20); best = (-1,)
+for s in range(int(SR * .2), int(SR * 5), int(SR * .05)):      # la unión, donde la onda más se parece a sí misma
+    h = i[s:s + m]; c = np.fft.irfft(I * np.conj(np.fft.rfft(h, 2 ** 20)))[s + int(4.2 * SR):min(s + int(6 * SR), len(i) - m)]; q = c / (np.linalg.norm(h) ** 2); k = int(q.argmax()); best = max(best, (q[k], s, k + int(4.2 * SR)))
+c, s, n = best; c = min(c, 1); w = np.linspace(0, 1, m); w = w * w * (3 - 2 * w); R = i[s:s + n].copy(); R[:m] = (i[s:s + m] * w + i[s + n:s + n + m] * (1 - w)) / np.sqrt(w * w + (1 - w) ** 2 + 2 * c * w * (1 - w))
+f = np.fft.rfftfreq(len(R), 1 / SR); P = abs(np.fft.rfft(R)); g = np.arange(29, 56, .05); f3 = g[np.argmax([sum(P[abs(f - v * o) < .35].max() for o in (1, 2, 2.5, 3, 3.5)) for v in g])]; rpm = round(f3 * 20); print('ralentí %.2f s, unión %.2f, %d rpm' % (n / SR, c, rpm))
+R = np.interp(np.arange(round(n * OUT / SR)) * SR / OUT, np.arange(n), R); put('idle', R, rpm); TR = timbre(R)
 def hacia(y, k):
     """Acerca el timbre al del ralentí (k de 0 a 1), para que al caer de vueltas no salte de un escape a otro ni retumbe."""
     y = y / np.sqrt((y * y).mean()); f = np.fft.rfftfreq(len(y), 1 / OUT); T = timbre(y); g = TR(f) / T(f); g /= np.exp(np.mean(np.log(g[(f > 60) & (f < 3000)]))); g = np.clip(g ** k, .16, 5) / (1 + (42 / np.maximum(f, 1)) ** 4); return np.fft.irfft(np.fft.rfft(y) * g, len(y))
