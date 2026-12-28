@@ -1,6 +1,6 @@
 """Banco de sonido del Nissan GT-R, de dos GT-R Nismo GT3 de carreras pasando por delante de la grada.
 
-Uso: python3 tools/build-sound-gtr.py <carpeta con 556039.mp3, 478756.mp3 y 797835.mp3 de Freesound>  (Walking.With.Microphones, CC0: "Moscow Raceway GT Race sounds")
+Uso: python3 tools/build-sound-gtr.py <carpeta con 556039.mp3, 478756, 797835, 778358, 675766 y 739475 de Freesound>  (Walking.With.Microphones, CC0: "Moscow Raceway GT Race sounds")
 El autor da la lista de coches por orden: los números 14 y 15 son los GT-R, segundos 29 a 36. Se sigue el tono de cada uno (con su efecto Doppler) y
 se aplana, y se quita lo que no gira con el motor: otros coches, viento, público. Real entre 4600 y 6900 rpm; por debajo, y para el ralentí y al
 soltar gas, son esos mismos trozos bajados de vueltas y tapados, porque la grabación no trae otra cosa.
@@ -44,4 +44,9 @@ def golpe(i, t, d, hp, a=.004):
 for t, d in ((1.23, .09), (1.42, .08), (1.58, .12), (1.78, .12), (1.98, .12), (2.18, .10), (5.29, .12), (6.74, .12), (6.91, .09), (7.11, .12), (7.30, .09), (7.51, .11), (7.71, .10)): _put('pop', golpe('797835', t, d, 110), peak=.9)
 for t, d in ((6.55, .11), (6.67, .15), (11.36, .16)): _put('bang', golpe('478756', t, d, 120), peak=.95)
 _put('bang', golpe('478756', 6.67, .45, 50, .012), peak=.95)      # cuerpo grave de los fuertes
+# Llamarada: fuego real, no de un coche. Cada toma guarda su encendido y luego un tramo sostenido que se repite sin costura: [inicio, largo, dónde empieza lo sostenido]
+def fuego(i, a, b, fijo, hp=45, xf=.25):
+    x = load(i + 'M', a - .3, b, hp)[int(.3 * SR):]; x = np.interp(np.arange(0, len(x), SR / OUT), np.arange(len(x)), x); m, k = int(xf * OUT), int(fijo * OUT); n = len(x) - m; w = np.sin(np.linspace(0, np.pi / 2, m)); y = x[:n].copy()
+    y[n - m:] = x[n - m:n] * w[::-1] + x[k - m:k] * w; y[:32] *= np.linspace(0, 1, 32); at = sum(map(len, bank)); y = np.tanh(y * .17 / np.sqrt((y[k:] ** 2).mean())); info.setdefault('fire', []).append([at, n, k]); bank.append(y)
+fuego('778358', 12.70, 15.4, .6); fuego('675766', 2.24, 4.15, .45); fuego('739475', 5.80, 7.70, .45, 90)
 save('gtr')

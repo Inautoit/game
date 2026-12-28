@@ -2,10 +2,11 @@ import { clamp, lerp } from './util.js';
 
 // Motor y escape: grabaciones reales de BMW (ver assets/README.md). Se cruzan bucles afinados a rpm fijas,
 // con gas y en retención. Viento, rodadura, chirrido, golpes y claxon se sintetizan.
+const FIRE = 1.4;
 export class EngineSound {
   constructor(c, wav, info, out, loud = 0, direct = out) {          // loud: petardeo reforzado, que además se salta el compresor por `direct`
     const pcm = new Int16Array(wav.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
-    this.c = c; this.loud = loud; this.snaps = (info.snap || []).map(cut); this.braps = (info.brap || []).map(cut); this.pops = info.pop.map(cut); this.bangs = info.bang.map(cut); this.last = -1;
+    this.c = c; this.loud = loud; this.snaps = (info.snap || []).map(cut); this.braps = (info.brap || []).map(cut); this.fires = (info.fire || []).map((q) => ({ b: cut(q), at: q[2] / info.sr })); this.lit = null; this.pops = info.pop.map(cut); this.bangs = info.bang.map(cut); this.last = -1;
     const F = (type, f, g = 0, q = .7) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.gain.value = g; b.Q.value = q; return b; };
     this.bus = c.createGain(); this.bus.gain.value = 1; this.low = F('lowshelf', 170, 5); this.lp = F('lowpass', 7000); const sh = c.createWaveShaper(), cu = new Float32Array(1024); for (let i = 0; i < 1024; i++) cu[i] = Math.tanh((i / 512 - 1) * 1.7) / 1.1; sh.curve = cu; sh.oversample = '2x';
     this.bus.connect(sh).connect(this.low).connect(this.lp).connect(this.duck = c.createGain()).connect(out);
@@ -16,7 +17,7 @@ export class EngineSound {
     this.downs = (info.down || []).map((e) => ({ b: cut(e), r: e[2] })); this.dn = c.createGain(); this.dn.connect(this.popLp);      // reducciones reales, si el coche las trae grabadas
     this.sets = {}; for (const k of ['idle', 'on', 'off', 'exh']) this.sets[k] = info[k].map(loop); const lo = Math.max(this.sets.exh[0].r, this.sets.on[0].r); this.k0 = lo < 1200 ? [0, 330] : [1000, 1100]; this.wob = 0;      // hasta dónde llega el ralentí: poco, si hay bucles propios a bajas vueltas
   }
-  stop() { const t = this.c.currentTime; this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
+  stop() { const t = this.c.currentTime; if (this.lit) this.flame(0, t, false); this.bus.gain.setTargetAtTime(0, t, .04); this.pop.gain.setTargetAtTime(0, t, .04); this.brapIn.gain.setTargetAtTime(0, t, .04); for (const s of this.live) s.stop(t + .3); }
   // Pesos de los dos bucles vecinos, a potencia constante
   _mix(set, rpm, amp) { const n = set.length; let i = 0; while (i < n - 1 && rpm > set[i + 1].r) i++; const t = i === n - 1 ? 0 : clamp(Math.log(rpm / set[i].r) / Math.log(set[i + 1].r / set[i].r), 0, 1); set.forEach((l, k) => { l.v = amp * (k === i ? Math.cos(t * 1.5708) : k === i + 1 ? Math.sin(t * 1.5708) : 0); }); }
   update(car, inside, t = this.c.currentTime) {
@@ -42,6 +43,14 @@ export class EngineSound {
     const q = !rec && this.loud ? .8 : 1, go = (b, r, g, at, len, to = this.pop) => { g *= q; const s = c.createBufferSource(), a = c.createGain(); s.buffer = b; s.playbackRate.value = r; a.gain.setValueAtTime(g, at); if (len) a.gain.setTargetAtTime(0, at + len * .3, len * .22); s.connect(a).connect(to); s.start(at); };
     if (rec) { let i = Math.random() * rec | 0; if (i === this.lb) i = (i + 1) % rec; this.lb = i; go(this.braps[i], .97 + Math.random() * .06, (.7 + 1.5 * k) * (this.loud ? 1.03 : 1), t, 0, this.brapIn); return; }      // ráfaga grabada del propio coche
     for (let i = 0; i < n; i++) go(this.bangs[i % 3], 1.25 + Math.random() * .25 - i * .04, (.9 + .9 * k) * (1 - .35 * i / n) * (.85 + Math.random() * .3), t + i * sp, sp);
+  }
+  // Llamarada sostenida: dos grabaciones de fuego real a la vez (una grave y otra que aletea), con su encendido. k: tamaño de la llama, 0..1
+  flame(k, t, inside) {
+    if (!this.fires.length) return; const c = this.c; let l = this.lit;
+    if (!l) { if (k < .02) return; const R = Math.random, g = c.createGain(), f = c.createBiquadFilter(); f.type = 'lowpass'; f.Q.value = .5; f.frequency.value = 5000; g.gain.value = 0; f.connect(g).connect(this.popLp); const n = this.fires.length - 1, w = .35 + .4 * R();
+      l = this.lit = { g, f, s: [[this.fires[R() * n | 0], 1, .78 + .3 * R()], [this.fires[n], w, .72 + .3 * R()]].map(([q, a, r]) => { const s = c.createBufferSource(), v = c.createGain(); s.buffer = q.b; s.loop = true; s.loopStart = q.at; s.loopEnd = q.b.duration; s.playbackRate.value = r; v.gain.value = a; s.connect(v).connect(f); s.start(t); return s; }) }; }
+    l.g.gain.setTargetAtTime(k * (inside ? .6 : 1) * FIRE, t, .02); l.f.frequency.setTargetAtTime(700 + 5000 * k * k, t, .03);      // al menguar se vuelve sorda
+    if (k < .01) { l.g.gain.setTargetAtTime(0, t, .03); for (const s of l.s) s.stop(t + .2); this.lit = null; }
   }
   fire(p, t = this.c.currentTime) {
     if (p.brap) return this.brap(p, t);
@@ -80,7 +89,7 @@ export class Audio {
     const nb = c.createBuffer(1, sr * 2, sr), nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1; this.nb = nb;
     const band = (type, f, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(out); const n = loop(nb, b); n.f = b.frequency; return n; };
     this.hiss = band('highpass', 2100, .4); this.wind = band('bandpass', 500, .5); this.roll = band('lowpass', 260, .4); this.gravel = band('bandpass', 1500, .6); this.sq = band('bandpass', 820, 7); this.sq2 = band('bandpass', 1240, 10);
-    this.blaze = band('lowpass', 420, .7); this.lick = band('bandpass', 1500, .5); this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 6; this.pan.rolloffFactor = 1.6; this.pan.connect(out); const ps = c.createGain(); ps.gain.value = .5; this.pan.connect(ps).connect(this.send); const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 700; tf.connect(this.pan); this.tr = loop(nb, tf); this.te = loop(mk(.1), tf); this.te.s.playbackRate.value = .6;
+    this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 6; this.pan.rolloffFactor = 1.6; this.pan.connect(out); const ps = c.createGain(); ps.gain.value = .5; this.pan.connect(ps).connect(this.send); const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 700; tf.connect(this.pan); this.tr = loop(nb, tf); this.te = loop(mk(.1), tf); this.te.s.playbackRate.value = .6;
   }
   // Reverberación, solo dentro de los túneles: corta en los cortos y larga en los largos
   _space(c, master) {
@@ -110,9 +119,7 @@ export class Audio {
   honk(far = 0, dur = .45) { if (!this.c || this.c.currentTime < (this.hb || 0)) return; const c = this.c, t = c.currentTime; this.hb = t + dur + .1; for (const f of [415, 520]) { const o = c.createOscillator(), g = c.createGain(), l = c.createBiquadFilter(); o.type = 'sawtooth'; o.frequency.value = f; l.type = 'lowpass'; l.frequency.value = 2200; const a = .13 / (1 + far * .06); g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(a, t + .02); g.gain.setValueAtTime(a, t + dur); g.gain.linearRampToValueAtTime(0, t + dur + .06); o.connect(l).connect(g).connect(this.out); o.start(t); o.stop(t + dur + .1); } }
   update(car, near, inside, env) {
     if (!this.c) return; const t = this.c.currentTime, S = (p, v, k = .04) => p.setTargetAtTime(v, t, k), r = car.rpm / 3000, th = car.shift ? .1 : car.thr, v = car.v.length();
-    // Llamarada: golpe de aire al prender y luego soplete que aletea, grave con algo de siseo
-    const fl = car.flame || 0; if (fl < .01) { this.lit = t; this.tone = .75 + .55 * Math.random(); } const kf = fl * (inside ? .4 : 1) * (1 + .7 * Math.exp(-(t - (this.lit ?? t)) * 7)), fz = .72 + .16 * Math.sin(t * 71) + .12 * Math.sin(t * 113 + 1) + .22 * (Math.random() - .5);
-    S(this.blaze.g, kf * fz * 5, .012); S(this.blaze.f, (330 + 260 * fz) * (this.tone || 1), .02); S(this.lick.g, kf * fz * fz * 1.1, .012);
+    this.eng?.flame(car.flame || 0, t, inside);
     if (env) { this._place(env, inside, t); S(this.hiss.g, env.wet * a0(car) * clamp((v - 2) / 55, 0, .32) * (inside ? .55 : 1)); }
     if (this.eng) this.eng.update(car, inside); const sy = this.eng ? 0 : 1; S(this.e1.s.playbackRate, r, .02); S(this.e2.s.playbackRate, r, .02); S(this.e1.g, sy * (.34 - th * .1)); S(this.e2.g, sy * (.05 + th * .36)); S(this.lp.frequency, lerp(420, 1500, clamp(r / 2.3, 0, 1)) * (1 + th * 1.4) * (inside ? .5 : 1));
     S(this.wind.g, clamp(v * v / 5200, 0, .5) * (inside ? .5 : 1)); S(this.wind.f, 320 + v * 14); const g = car.wheels.filter((w) => w.on && w.kind).length / 4, a = car.wheels.filter((w) => w.on && !w.kind).length / 4; const ro = clamp(car.rough || 0, 0, 2); S(this.roll.g, a * clamp(v / 60, 0, .5) * (.85 + .5 * ro) + g * clamp(v / 30, 0, .5)); S(this.roll.f, 230 + 60 * ro); S(this.gravel.g, g * clamp(v / 22, 0, .45));
