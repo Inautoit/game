@@ -1,0 +1,154 @@
+import * as THREE from 'three';
+import { GeoBuilder, G, clamp, lerp, patch, vertexMat, canvasTex } from './util.js';
+import { VehicleModel } from './carbody.js';
+import { agents } from './life.js';
+import { lightPool } from './surfaces.js';
+import { HW, LANE } from './roads.js';
+
+// Radares fijos (foto y multa, nada más) y controles de policía. En el control, un agente te para o te deja pasar;
+// si te saltas el alto, o al salir aceleras fuerte o metes ruido, el coche patrulla te persigue hasta que lo pierdas o te pare.
+const FINES = { 50: [20, 30, 40, 50], 60: [30, 50, 60, 70], 80: [30, 50, 60, 70] }, EUR = [100, 300, 400, 500, 600], MARGIN = 7, CALM = 55, OUT = 150;
+const DUTY = [0x17234a, 0x141a2c, 0x131c38], _a = {}, _b = {}, _c = {}, _q = {}, UP = new THREE.Vector3(0, 1, 0);
+
+export class Police {
+  constructor(scene, roads, terrain, traffic, signs, glow, meshScale, say) {
+    Object.assign(this, { roads, t: terrain, traffic, say, on: true, fines: 0, count: 0, wait: 45, c: null, siren: null, flash: 0, flashT: 0, prevS: null, text: '', M: new THREE.Matrix4(), Q: new THREE.Quaternion(), V: new THREE.Vector3(), one: new THREE.Vector3(1, 1, 1) });
+    // coche patrulla: la berlina del tráfico, con su misma malla, rotulada y con puente de luces
+    const m = this.model = new VehicleModel('sedan', 1, scene, meshScale, traffic.models.sedan), W = Math.max(...m.spec.W.map((p) => p[1])); m.setColor(0, '#f1f3f5'); m.hide(0);
+    this.u = { on: false, type: 'police', m, i: 0, L: m.spec.L, hw: W, wb: [m.spec.zf, m.spec.zr], mass: 1650, x: 0, y: 0, z: 0, h: 0, v: 0, crash: 0, cx: 0, cz: 0, ca: 0, ox: 0, oz: 0, w: [0, 1, 2, 3].map(() => ({ y: 0, steer: 0, spin: 0 })), mode: '' };
+    const g = new GeoBuilder().box(1.12, .035, .20, 0, 1.475, -.12, 0x15181c, .4, .3); for (const s of [1, -1]) g.box(.44, .095, .24, s * .33, 1.535, -.12, 0x2346d8, .15); g.box(.20, .09, .22, 0, 1.532, -.12, 0xdfe3e8, .3);
+    this.blue = { value: new THREE.Vector2() }; const bm = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .25 }), 'puente', { uniforms: { uBlue: this.blue }, vpars: 'varying vec3 vB;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvB = position;']], fpars: 'uniform vec2 uBlue; varying vec3 vB;', frag: [['#include <emissivemap_fragment>', 'if (abs(vB.x) > .11 && vB.y > 1.49) totalEmissiveRadiance += vec3(.05, .20, 1.) * (vB.x > 0. ? uBlue.x : uBlue.y);']] });
+    this.bar = new THREE.Mesh(g.build(), bm); this.bar.matrixAutoUpdate = false; this.bar.frustumCulled = false; scene.add(this.bar);
+    this.hg = new THREE.BufferGeometry(); this.hg.setAttribute('position', new THREE.BufferAttribute(new Float32Array(12), 3)); this.hg.setAttribute('color', new THREE.BufferAttribute(new Float32Array(12), 3)); this.halo = new THREE.Points(this.hg, new THREE.PointsMaterial({ map: glow, size: 3.2, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.halo.frustumCulled = false; scene.add(this.halo);
+    this.pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(17, 17).rotateX(-Math.PI / 2).translate(0, .24, 0), lightPool(glow, 0x2f62ff, 9, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), 1); this.pool.frustumCulled = false; scene.add(this.pool);
+    // radares: caja gris sobre poste, una por sitio
+    const rg = new GeoBuilder().box(.16, 1.5, .16, 0, .5, 0, 0x6f757a, .5, .7).box(.62, .95, .42, 0, 1.65, 0, 0xb9bfc4, .45, .5).box(.66, .05, .48, 0, 2.15, 0, 0x5b6166, .5, .6); for (const s of [1, -1]) { rg.box(.26, .26, .03, -.12, 1.8, s * .215, 0x0b0e12, .06, .2).box(.18, .18, .03, .17, 1.8, s * .215, 0xe9edf0, .1, .1).box(.44, .16, .02, 0, 1.4, s * .215, 0xf2c01e, .6); }
+    this.box = new THREE.InstancedMesh(rg.build(), vertexMat(), roads.radars.length); this.box.castShadow = true; roads.radars.forEach((q, i) => { q.y = terrain.h(q.x, q.z); this.box.setMatrixAt(i, this.M.makeRotationY(q.a).setPosition(q.x, q.y, q.z)); }); this.box.computeBoundingSphere(); scene.add(this.box);
+    // control: conos, cartel y dos agentes
+    const cg = new GeoBuilder().box(.36, .035, .36, 0, .02, 0, 0x1b1d20, .9).add(new THREE.CylinderGeometry(.028, .135, .56, 10, 1), new THREE.Matrix4().makeTranslation(0, .32, 0), 0xc43d08, .7).add(new THREE.CylinderGeometry(.075, .097, .12, 10, 1), new THREE.Matrix4().makeTranslation(0, .36, 0), 0xc4c4c0, .6);
+    this.cones = new THREE.InstancedMesh(cg.build(), vertexMat(), 10); this.cones.castShadow = true; this.cones.frustumCulled = false; scene.add(this.cones);
+    const tex = canvasTex(512, 384, (x) => { x.fillStyle = '#ffd21e'; x.fillRect(0, 0, 512, 384); x.strokeStyle = '#111'; x.lineWidth = 14; x.strokeRect(14, 14, 484, 356); x.fillStyle = '#111'; x.textAlign = 'center'; x.font = '700 104px "Barlow Condensed", Arial'; x.fillText('CONTROL', 256, 140); x.fillText('POLICÍA', 256, 244); x.font = '600 62px "Barlow Condensed", Arial'; x.fillText('Modere velocidad', 256, 332); });
+    this.board = new THREE.Mesh(new THREE.PlaneGeometry(1.15, .86).translate(0, .95, 0), new THREE.MeshStandardMaterial({ map: tex, roughness: .5, side: THREE.DoubleSide, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: .06 })); this.board.matrixAutoUpdate = false; this.board.castShadow = true; scene.add(this.board);
+    this.men = agents(scene, 2, DUTY); this.man = [0, 1].map(() => ({ x: 0, z: 0, y: 0, a: 0, mode: 0, ph: 0, tx: 0, tz: 0 })); this.meshes = [...m.parts, this.bar, this.halo, this.pool, this.cones, this.board, this.men.mesh];
+    this.spots = this._spots(signs); this.D = this._dist(); this._hide();
+  }
+  // Rectas despejadas donde cabe un control, para cada sentido
+  _spots(signs) {
+    const R = this.roads, out = [];
+    for (const e of R.edges) for (let i = 80; i < e.n - 80; i += 20) for (const dir of [1, -1]) { const s = e.s[i] - 9.5 * dir; if (s < 130 || s > e.len - 130) continue;      // el coche queda entre dos hitos
+      let ok = !R.radars.some((q) => q.e === e && Math.abs(q.s - s) < 170) && !(e.lay || []).some((v) => Math.abs(v.s - s) < 60); for (let u = -75; ok && u <= 60; u += 15) { const p = s + u * dir; if (R.tunnel(e, p, 30) || R.town(e, p, 40) || Math.abs(R.at(e, p, _a).k) > 1 / 130) ok = false; }
+      for (let u = 5; ok && u <= 14; u += 3) { const o = R.at(e, s + u * dir, _a), l = -dir * (HW + 1.75), x = o.x + o.tz * l, z = o.z - o.tx * l; if (e.rail[dir > 0 ? 1 : 0][o.i] || Math.abs(this.t.h(x, z) - o.y) > .55 || this.t.slope(x, z) > .3 || signs.some((q) => Math.hypot(q.x - x, q.z - z) < 3.4)) ok = false; }
+      if (ok) out.push({ e, s, dir });
+    }
+    return out;
+  }
+  _dist() { const n = this.roads.nodes.length, D = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => i === j ? 0 : 1e9)); for (const e of this.roads.edges) D[e.a][e.b] = D[e.b][e.a] = Math.min(D[e.a][e.b], e.len); for (let k = 0; k < n; k++) for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) D[i][j] = Math.min(D[i][j], D[i][k] + D[k][j]); return D; }
+  _hide() { const Z = this.M.makeScale(0, 0, 0); for (let i = 0; i < 10; i++) this.cones.setMatrixAt(i, Z); this.cones.instanceMatrix.needsUpdate = true; this.board.matrix.copy(Z); this.men.hide(); }
+  _off() { const u = this.u; u.on = false; u.mode = ''; u.m.hide(0); u.m.flush(); this.bar.matrix.makeScale(0, 0, 0); this.pool.setMatrixAt(0, this.bar.matrix); this.pool.instanceMatrix.needsUpdate = true; this.hg.attributes.position.array.fill(-999); this.hg.attributes.position.needsUpdate = true; }
+  get chasing() { return this.u.mode === 'chase'; }
+  clear(wait = 40) { this._hide(); this._off(); this.c = null; this.traffic.zone = null; this.traffic.siren = null; this.siren = null; this.text = ''; this.wait = wait; }
+  _lat(e, s, dir, l, o) { this.roads.at(e, s, o); const x = o.x + o.tz * l * -dir, z = o.z - o.tx * l * -dir; o.x = x; o.z = z; o.fx = o.tx * dir; o.fz = o.tz * dir; return o; }      // l: metros a la derecha de la marcha
+  fine(eur) { this.fines += eur; this.count++; }
+
+  // ---------- radares ----------
+  _radars(n, P, kmh) {
+    this.flash = Math.max(0, this.flash - this.dt); const p = this.prevS; this.prevS = n ? { e: n.e, s: n.s } : null; if (!n || !p || p.e !== n.e || Math.abs(n.s - p.s) > 20 || kmh < 20 || n.dist > HW + 2) return;
+    for (const q of this.roads.radars) if (q.e === n.e) { const d = n.s >= p.s ? 1 : -1, at = q.s - d * 9; if ((p.s - at) * d >= 0 || (n.s - at) * d < 0 || kmh <= q.lim + MARGIN) continue; const ex = kmh - q.lim, eur = EUR[FINES[q.lim].filter((l) => ex > l).length]; this.flash = .16; this.shot = q; this.sd = d; this.photo = true; this.fine(eur); this.say(`Foto a ${kmh} km/h`, `Límite ${q.lim}. Multa de ${eur} €`); }
+  }
+
+  // ---------- control ----------
+  _setup(n, P) {
+    const dir = n.tx * Math.sin(P.h) + n.tz * Math.cos(P.h) >= 0 ? 1 : -1, L = this.spots.filter((q) => q.e === n.e && q.dir === dir && (q.s - n.s) * dir > 260 && (q.s - n.s) * dir < 900 && q !== this.last); if (!L.length) { this.wait = 4; return; }
+    const q = this.last = L[Math.random() * L.length | 0], { e, s } = q, c = this.c = { ...q, st: 'far', stop: Math.random() < .62, t: 0, men: 1, pops: 0, rev: 0 }, u = this.u, o = this._lat(e, s + 9.5 * dir, dir, HW + 1.75, _a);
+    Object.assign(u, { on: true, mode: 'park', x: o.x, z: o.z, h: Math.atan2(o.fx, o.fz), v: 0, crash: 0, cx: 0, cz: 0, ca: 0, lost: 0, near: 0 });
+    c.cones = []; for (let i = 0; i < 10; i++) { const d = -26 + i * 4.6, p = this._lat(e, s + d * dir, dir, HW - .15 - .35 * clamp((d + 26) / 20, 0, 1), _b); c.cones.push({ x: p.x, z: p.z, up: true }); } c.cones.forEach((k, i) => this._cone(k, i));
+    const b = this._lat(e, s - 62 * dir, dir, HW + 1.2, _b); this.board.matrix.makeRotationY(Math.atan2(-b.fx, -b.fz)).setPosition(b.x, this.t.h(b.x, b.z), b.z);
+    const A = this.man; this._to(0, 0, HW - .2, true); this._to(1, 7.5, HW + .45, true); A[0].mode = A[1].mode = 0; A[0].face = A[1].face = Math.atan2(-o.fx, -o.fz); this.traffic.zone = c;
+  }
+  _cone(k, i, a = 0) { this.cones.setMatrixAt(i, this.M.makeRotationFromEuler(new THREE.Euler(k.up ? 0 : 1.45, a, 0, 'YXZ')).setPosition(k.x, this.t.ground(k.x, k.z) + (k.up ? 0 : .12), k.z)); this.cones.instanceMatrix.needsUpdate = true; }
+  _to(i, d, l, now) { const c = this.c, p = this._lat(c.e, c.s + d * c.dir, c.dir, l, _b), m = this.man[i]; m.tx = p.x; m.tz = p.z; if (now) { m.x = p.x; m.z = p.z; } }
+  _men(dt, P) {
+    const f = Math.sin(P.h), g = Math.cos(P.h), sp = Math.hypot(P.v.x, P.v.z);
+    this.man.forEach((m, i) => {
+      const dx = m.tx - m.x, dz = m.tz - m.z, d = Math.hypot(dx, dz); let walk = d > .08, v = m.run > 0 ? 6 : 1.7; m.run = Math.max(0, (m.run || 0) - dt); if (walk) { const k = Math.min(1, v * dt / d); m.x += dx * k; m.z += dz * k; m.a = Math.atan2(dx, dz); m.ph += dt * v * 4.4; } else { const w = m.look ? Math.atan2(P.x - m.x, P.z - m.z) : m.face; m.a += Math.atan2(Math.sin(w - m.a), Math.cos(w - m.a)) * Math.min(1, dt * 6); }
+      // nadie se queda delante del coche
+      const x = m.x - P.x, z = m.z - P.z, lz = x * f + z * g, lx = x * g - z * f; if (sp > 3 && lz > -2 && lz < 3 + sp * .75 && Math.abs(lx) < 1.7) { const s = Math.sign(lx || 1), e = 2.3 * s; m.tx = m.x + g * (e - lx); m.tz = m.z - f * (e - lx); m.run = 1; if (Math.abs(lz) < 2.8 && Math.abs(lx) < 1.3) { m.x += g * (1.4 * s - lx); m.z -= f * (1.4 * s - lx); } } else if (Math.abs(lz) < 2.65 && Math.abs(lx) < 1.25) { const s = Math.sign(lx || 1); m.x += g * (1.28 * s - lx); m.z -= f * (1.28 * s - lx); }
+      m.y = this.t.ground(m.x, m.z); this.men.set(i, m, walk ? 1 : m.mode, m.ph);
+    }); this.men.flush();
+  }
+  _control(dt, P, n, kmh, car, pops) {
+    const c = this.c, u = this.u, A = this.man[0], on = n && n.e === c.e && n.dist < 14, d = on ? (c.s - n.s) * c.dir : 1e3, far = Math.hypot(P.x - u.x, P.z - u.z), fwd = on ? (n.tx * Math.sin(P.h) + n.tz * Math.cos(P.h)) * c.dir > 0 : false; c.t += dt;
+    const go = (st, t = '') => { c.st = st; c.t = 0; this.text = t; }, run = (why) => { this._chase(why); }, free = () => { go('free', '«Puedes seguir, pero despacio»'); c.pops = pops; c.rev = 0; A.mode = 4; A.look = true; this._to(0, 0, HW + .35); };
+    c.cones.forEach((k, i) => { const x = k.x - P.x, z = k.z - P.z; if (!k.up || x * x + z * z > 9) return; const s = Math.sin(P.h), g = Math.cos(P.h), lx = x * g - z * s, lz = x * s + z * g; if (Math.abs(lx) < 1.05 && Math.abs(lz) < 2.4) { k.up = false; k.x += P.v.x * .12 + g * Math.sign(lx) * 1.2; k.z += P.v.z * .12 - s * Math.sign(lx) * 1.2; this._cone(k, i, Math.random() * 6); } });
+    this._men(dt, P);
+    if (c.st === 'far') {
+      if (far > 1100 || (d < -40 && d > -900) ) { if (far > 160) this.clear(20); return; }
+      A.look = d < 95; if (d > 58 || d < 0 || !fwd) return; if (kmh > this.roads.limit(c.e, c.s) + 25) c.stop = true;
+      const busy = this.traffic.list.some((v) => v.on && !v.conn && v.e === c.e && v.dir === c.dir && (c.s - (v.dir > 0 ? v.s : v.e.len - v.s)) * c.dir > -3 && (c.s - (v.dir > 0 ? v.s : v.e.len - v.s)) * c.dir < d); if (busy && d > 16) return;
+      if (c.stop && !(busy)) { go('halt', 'Alto. Para delante del agente'); A.mode = 3; this._to(0, 0, LANE); } else { go('wave', 'El agente te mira y te deja pasar'); A.mode = 4; }
+    } else if (c.st === 'halt') {
+      A.look = true; if (d < -1.5 || (!on && far > 45) || d > 75) return run('Te has saltado el alto');
+      if (kmh < 4 && d < 17) { c.w = (c.w || 0) + dt; if (c.w > .7) { go('walk', 'Espera. El agente se acerca'); A.mode = 0; } }
+    } else if (c.st === 'walk' || c.st === 'talk') {
+      if (c.at === undefined) { c.at = P.x; c.az = P.z; } if (Math.hypot(P.x - c.at, P.z - c.az) > 7) return run('Te has ido sin permiso');
+      if (c.st === 'walk') { const s = Math.sin(P.h), g = Math.cos(P.h), lz = (A.x - P.x) * s + (A.z - P.z) * g; if (lz > 2.9) { A.tx = P.x + g * 1.75 + s * 2.8; A.tz = P.z - s * 1.75 + g * 2.8; } else { A.tx = P.x + g * 1.55 + s * .45; A.tz = P.z - s * 1.55 + g * .45; } if (Math.hypot(P.x + g * 1.55 + s * .45 - A.x, P.z - s * 1.55 + g * .45 - A.z) < .35 || c.t > 12) go('talk', '«Buenas. Documentación, por favor»'); }
+      else { A.mode = 5; if (c.t > 3 && !c.said) { c.said = true; this.text = this.count ? `«Llevas ${this.count === 1 ? 'una multa' : this.count + ' multas'}. Levanta el pie»` : '«Todo en regla»'; } if (c.t > 5.5) free(); }
+    } else if (c.st === 'wave') { A.look = true; if (d < 8) free(); }
+    else if (c.st === 'free') {
+      c.rev = clamp(c.rev + (car.thr > .6 && car.rpm > car.s.red * .7 ? dt : -dt * .5), 0, 2); const gone = c.gone = on ? Math.max(c.gone || 0, -d) : far > 40 ? (c.gone || 0) + dt * 20 : c.gone || 0;
+      if (c.t > .8) { if (kmh > CALM) return run('Has salido demasiado rápido'); if (c.rev > .55 || pops - c.pops >= 3) return run('Has salido haciendo ruido'); }
+      if (c.t > 7) this.text = ''; if (gone > 6) { A.look = false; A.mode = 0; } if (gone > OUT || c.t > 90) { this.say('Buen viaje', 'Te dejan marchar'); go('done'); }
+    } else if (c.st === 'done' && far > 420) this.clear(80 + Math.random() * 80);
+  }
+
+  // ---------- persecución ----------
+  _chase(why) { const u = this.u; this.c.st = 'gone'; this.c.t = 0; this.traffic.zone = null; Object.assign(u, { mode: 'chase', t: 0, lost: 0, near: 0, stuck: 0 }); this.why = why; this.text = ''; this.man.forEach((m, i) => { m.mode = 0; m.look = true; this._to(i, i * 7.5, HW + .6); }); if (this.man[0].run <= 0) this.man[0].run = 1; this.say('¡Te persiguen!', why); }
+  // Sentido hacia el jugador por la carretera más corta, y ramal que toca al llegar al cruce
+  _route(e, s, pe, ps) { const D = this.D, end = (k) => Math.min(D[k][pe.a] + ps, D[k][pe.b] + pe.len - ps), a = s + end(e.a), b = e.len - s + end(e.b), same = e === pe ? Math.abs(ps - s) : 1e9; return same <= Math.min(a, b) ? (ps > s ? 1 : -1) : a < b ? -1 : 1; }
+  _after(e, dir, pe, ps) { const n = this.roads.nodes[dir > 0 ? e.b : e.a], end = (k) => Math.min(this.D[k][pe.a] + ps, this.D[k][pe.b] + pe.len - ps); let best = 1e9, r = null; for (const q of n.edges) { if (q.e === e) continue; const c = q.e === pe ? (q.dir > 0 ? ps : pe.len - ps) : q.e.len + end(q.dir > 0 ? q.e.b : q.e.a); if (c < best) { best = c; r = q; } } return r; }
+  _drive(dt, P, kmh) {
+    const u = this.u, R = this.roads, d = Math.hypot(P.x - u.x, P.z - u.z), n = R.nearest(u.x, u.z, 25, _q), pn = this.pn; this.d = d; u.t += dt;
+    if (u.t < 1.1) { u.v = 0; return; }
+    const direct = d < 24 || !n || !pn; let tx, tz, lim = 45, L = 8 + u.v * .42;      // 160 km/h de punta: en recta, los coches rápidos se van
+    if (direct) { const k = clamp(d / 24, 0, 1), s = Math.sin(P.h), c = Math.cos(P.h); tx = P.x - s * 5 * k; tz = P.z - c * 5 * k; lim = Math.max(d > 60 ? 22 : 9, lim); L = Math.max(6, Math.min(d, L)); }
+    else {
+      let dir = this._route(n.e, n.s, pn.e, pn.s), left = dir > 0 ? n.e.len - n.s : n.s, side = LANE * .75, e = n.e, s = n.s + dir * L, nx = left < 95 ? this._after(e, dir, pn.e, pn.s) : null;
+      for (const v of this.traffic.list) { if (!v.on) continue; const x = v.x - u.x, z = v.z - u.z, a = x * Math.sin(u.h) + z * Math.cos(u.h); if (a > -5 && a < 20 + u.v * 1.6 && Math.abs(x * Math.cos(u.h) - z * Math.sin(u.h)) < 7) side = 0; } u.side = lerp(u.side ?? side, side, Math.min(1, dt * 2.5));
+      const at = (q, o) => { if (q <= left || !nx) return this._lat(e, n.s + dir * Math.min(q, left), dir, u.side, o); const w = q - left; return this._lat(nx.e, nx.dir > 0 ? w : nx.e.len - w, nx.dir, u.side, o); }, grip = 5 * (1 - .3 * clamp((u.t - 25) / 60, 0, 1));
+      for (let q = 0; q < 90; q += 6) { let k = Math.abs(at(q, _a).k); if (nx && Math.abs(q - left) < 13) { const o = R.at(e, dir > 0 ? e.len : 0, _b), ax = o.tx * dir, az = o.tz * dir, w = R.at(nx.e, nx.dir > 0 ? 14 : nx.e.len - 14, _c), t = ax * w.tx * nx.dir + az * w.tz * nx.dir; if (t < .85) k = Math.max(k, .05); } lim = Math.min(lim, Math.sqrt(grip / Math.max(k, 1e-3) + 2 * 7 * q)); }
+      const o = at(L, _a); tx = o.x; tz = o.z;
+    }
+    const fw = (P.v.x * Math.sin(u.h) + P.v.z * Math.cos(u.h)); lim = Math.min(lim, Math.max(0, fw) + Math.sqrt(2 * 5 * Math.max(0, d - 6.6)));
+    for (const v of this.traffic.list) if (v.on) { const x = v.x - u.x, z = v.z - u.z, a = x * Math.sin(u.h) + z * Math.cos(u.h), b = Math.abs(x * Math.cos(u.h) - z * Math.sin(u.h)), g = a - (v.L + u.L) / 2; if (a > 0 && g < 45 && b < v.hw + u.hw + .1) lim = Math.min(lim, Math.max(0, v.v * Math.cos(v.h - u.h)) + Math.sqrt(12 * Math.max(0, g - 1.5))); }
+    u.v = u.v < lim ? Math.min(lim, u.v + (u.v < 22 ? 4.6 : 4.6 * 22 / u.v) * dt) : Math.max(lim, u.v - 9.5 * dt); u.brake = u.v > lim + .5 || lim < 1 ? 1 : 0;
+    const er = Math.atan2(tx - u.x, tz - u.z) - u.h, a = Math.atan2(Math.sin(er), Math.cos(er)), w = clamp(2 * u.v * Math.sin(clamp(a, -1.4, 1.4)) / L, -1.7, 1.7), wm = 13 / Math.max(4, u.v); u.wz = clamp(w, -wm, wm); u.h += u.wz * dt; u.x += Math.sin(u.h) * u.v * dt; u.z += Math.cos(u.h) * u.v * dt;
+    if (n && (!direct || (pn && pn.dist < HW + .5))) { const m = R.junction(u.x, u.z) ? 9 : HW - .55, q = R.nearest(u.x, u.z, 25, _q); if (q && q.dist > m) { const k = (q.dist - m) * Math.min(1, dt * 5) * Math.sign(q.lat); u.x -= q.tz * k; u.z += q.tx * k; } }
+    u.stuck = u.v < 1.5 && d > 30 ? u.stuck + dt : 0; if (u.stuck > 6) return this._lose();
+    // perderlos o que te paren
+    u.lost = d > 220 ? u.lost + dt * (d > 380 ? 2.5 : 1) : Math.max(0, u.lost - dt * 2); u.near = d < 13 && kmh < 6 ? u.near + dt : Math.max(0, u.near - dt); this.d = d;
+    if (u.lost > 6) return this._lose(); if (u.near > 1.8) { const eur = 500; this.fine(eur); u.mode = 'caught'; u.t = 0; u.v = 0; this.say('Te han parado', `${this.why}. Multa de ${eur} €`); }
+  }
+  _lose() { this.say('Los has perdido', 'La policía ha dejado de seguirte'); this.clear(110 + Math.random() * 90); }
+
+  // P: jugador, igual que en el tráfico. car: el vehículo. Devuelve si suena el disparo del radar
+  update(dt, P, kmh, car, pops, time, cam) {
+    this.dt = dt; this.photo = false; if (this.up !== this.u.on || this.cu !== !!this.c) { this.up = this.u.on; this.cu = !!this.c; for (const m of [...this.model.parts, this.bar, this.halo, this.pool]) m.visible = this.up; for (const m of [this.cones, this.board, this.men.mesh]) m.visible = this.cu; }      // lo que no está, ni se dibuja
+    if (!this.on) return; const u = this.u, n = this.pn = this.roads.nearest(P.x, P.z, 25, this.pq ||= {}); this._radars(n, P, kmh);
+    if (!this.c) { this.wait -= dt * (kmh > 15 ? 1 : .2); if (this.wait < 0 && n && n.dist < 8) this._setup(n, P); } else if (this.c.st !== 'gone') this._control(dt, P, n, kmh, car, pops);
+    else { this.c.t += dt; if (this.men.mesh.visible) this._men(dt, P); }
+    if (!u.on) { this.siren = this.traffic.siren = null; return; }
+    if (u.crash > 0) { u.crash -= dt; u.x += u.cx * dt; u.z += u.cz * dt; u.h += u.ca * dt; const s = Math.hypot(u.cx, u.cz), f = Math.max(0, s - 7 * dt) / (s || 1); u.cx *= f; u.cz *= f; u.ca *= Math.exp(-2.5 * dt); u.v = 0; if (u.mode !== 'chase' && u.crash <= 0 && this.c) this._chase('Has chocado con la policía'); }
+    else if (u.mode === 'chase') this._drive(dt, P, kmh);
+    else if (u.mode === 'caught') { u.t += dt; if (u.t > 4 && !u.told) { u.told = true; this.text = '«Puedes seguir, pero despacio»'; } if (u.t > 9) this.text = ''; if (u.t > 9 && Math.hypot(P.x - u.x, P.z - u.z) > 200) { u.told = false; this.clear(120 + Math.random() * 80); } }
+    if (!u.on) return; const pd = Math.hypot(P.x - u.x, P.z - u.z); if (pd < 12) { u.crashWas = u.crash; this.traffic._collide(u, P); if (u.crash > 1.2 && !(u.crashWas > 0)) u.crash = 1.2; u.x += u.ox; u.z += u.oz; u.ox = u.oz = 0; }
+    // colocación
+    const sh = Math.sin(u.h), ch = Math.cos(u.h), W = u.wb[0] - u.wb[1], g = (a, b) => this.t.ground(u.x + sh * a + ch * b, u.z + ch * a - sh * b), yf = g(u.wb[0], 0), yb = g(u.wb[1], 0), yl = g(0, .8), yr = g(0, -.8); u.y = lerp(yb, yf, -u.wb[1] / W);
+    _f.set(sh * W, yf - yb, ch * W).normalize(); _l.set(ch * 1.6, yl - yr, -sh * 1.6).normalize(); _u.crossVectors(_f, _l).normalize(); _l.crossVectors(_u, _f).normalize(); this.M.makeBasis(_l, _u, _f).setPosition(u.x, u.y, u.z);
+    const st = u.v > 1 ? clamp((u.wz || 0) * W / u.v * 1.2, -.5, .5) : 0; u.w.forEach((w, i) => { w.spin = (w.spin + u.v * dt / u.m.spec.wR) % 6.2832; w.steer = i < 2 ? st : 0; }); u.m.set(0, this.M, u.w); const night = G.uNight.value; u.m.setLight(0, night > .2 || u.mode === 'chase' ? 1 : .2, u.mode === 'park' ? 0 : u.brake || 0, 0, 0); u.m.flush(); this.bar.matrix.copy(this.M);
+    // destellos azules: doble golpe alterno
+    const hot = u.mode === 'chase', T = time * (hot ? 2.1 : 1.15), p = T % 1, b = (q) => (q % .5 < .11 || (q % .5 > .17 && q % .5 < .28)) ? 1 : 0, l = p < .5 ? b(p) : 0, r = p >= .5 ? b(p) : 0; this.blue.value.set(.35 + 22 * l, .35 + 22 * r);
+    const pos = this.hg.attributes.position.array, col = this.hg.attributes.color.array, k = (night > .2 ? 1 : .6); [[.33, l], [-.33, r], [.33, l * .6], [-.33, r * .6]].forEach(([x, a], i) => { _l.set(x, 1.56, -.12 + (i > 1 ? .1 : 0)).applyMatrix4(this.M); _l.toArray(pos, i * 3); col[i * 3] = .05 * a * k; col[i * 3 + 1] = .22 * a * k; col[i * 3 + 2] = 1.3 * a * k; }); this.hg.attributes.position.needsUpdate = this.hg.attributes.color.needsUpdate = true;
+    this.pool.setMatrixAt(0, this.M); this.pool.instanceMatrix.needsUpdate = true; this.pool.material.uniforms.k.value = Math.max(l, r) * night * .55; this.pool.visible = night > .2; this.siren = hot && u.t > .6 ? u : null; this.traffic.siren = this.siren;
+  }
+}
+const _f = new THREE.Vector3(), _l = new THREE.Vector3(), _u = new THREE.Vector3();

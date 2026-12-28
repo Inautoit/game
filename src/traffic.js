@@ -61,6 +61,8 @@ export class Traffic {
       const id = k++; if (!v.on) { pos[id * 6 + 1] = pos[id * 6 + 4] = -999; this.pool.setMatrixAt(id, this.M.makeScale(0, 0, 0)); this.cones?.setMatrixAt(id, this.M); continue; }
       // --- conductor (modelo IDM) ---
       let v0 = v.conn ? (v.turn ? 6.5 : 9) : v.e.lim[v.dir > 0 ? 0 : 1][clamp(Math.round((v.dir > 0 ? v.s : v.e.len - v.s) / v.e.len * (v.e.n - 1)), 0, v.e.n - 1)] * v.mood * (1 - .1 * G.uWet.value); if (v.type === 'truck' || v.type === 'bus') v0 *= .82;
+      const Z = this.zone, U = this.siren; if (Z && !v.conn && v.e === Z.e && v.dir === Z.dir) { const q = Z.s - (v.dir > 0 ? v.s : v.e.len - v.s); if (q * Z.dir > -25 && q * Z.dir < 65) v0 = Math.min(v0, 8); }      // despacio en el control
+      let aside = 0; if (U && Math.hypot(U.x - v.x, U.z - v.z) < 75) { v0 *= .4; aside = 1; } v.side = lerp(v.side || 0, aside * Math.max(0, 3.45 - LANE - v.hw), Math.min(1, dt * 1.6));      // la sirena se acerca: a la derecha y despacio
       let gap = 1e3, lv = 0; const see = (g, s) => { if (g < gap) { gap = g; lv = s; } };
       for (const o of this.list) {
         if (o === v || !o.on) continue; const hl = (o.L + v.L) / 2;
@@ -89,7 +91,7 @@ export class Traffic {
       else if (v.ox || v.oa) { const q = Math.exp(-dt * Math.min(1.2, .25 + v.v * .12)); v.ox *= q; v.oz *= q; v.oa = Math.atan2(Math.sin(v.oa), Math.cos(v.oa)) * q; if (Math.abs(v.ox) + Math.abs(v.oz) + Math.abs(v.oa) < .02) v.ox = v.oz = v.oa = 0; }
       // --- colocación por los dos ejes ---
       const A = this._point(v, v.wb[0], this.a), Ax = A.x, Az = A.z, Af = Math.atan2(A.fx, A.fz), B = this._point(v, v.wb[1], this.b), W = v.wb[0] - v.wb[1], h0 = Math.atan2(Ax - B.x, Az - B.z), kk = -v.wb[1] / W;
-      v.x = lerp(B.x, Ax, kk) + v.ox; v.z = lerp(B.z, Az, kk) + v.oz; v.h = h0 + v.oa; const sh = Math.sin(v.h), ch = Math.cos(v.h), far = pd > 350;
+      v.x = lerp(B.x, Ax, kk) + v.ox; v.z = lerp(B.z, Az, kk) + v.oz; if (v.side > .01) { v.x -= Math.cos(h0) * v.side; v.z += Math.sin(h0) * v.side; } v.h = h0 + v.oa; const sh = Math.sin(v.h), ch = Math.cos(v.h), far = pd > 350;
       const g = (a, b) => this.t.ground(v.x + sh * a + ch * b, v.z + ch * a - sh * b), yf = g(v.wb[0], 0), yb = g(v.wb[1], 0), yl = far ? 0 : g(0, .8), yr = far ? 0 : g(0, -.8); v.y = lerp(yb, yf, kk);
       _f.set(sh * W, yf - yb, ch * W).normalize(); _l.set(ch * 1.6, yl - yr, -sh * 1.6).normalize(); const lean = clamp(acc * .004, -.03, .015); _f.y += lean; _u.crossVectors(_f, _l).normalize(); _l.crossVectors(_u, _f).normalize(); _f.crossVectors(_l, _u); this.M.makeBasis(_l, _u, _f).setPosition(v.x, v.y, v.z);
       const st = clamp(Math.atan2(Math.sin(Af - h0), Math.cos(Af - h0)) * 1.4, -.6, .6); v.w.forEach((w, i) => { w.spin = (w.spin + d / v.m.spec.wR) % 6.2832; w.steer = i < 2 ? st : 0; }); v.m.set(v.i, this.M, v.w);

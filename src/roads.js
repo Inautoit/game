@@ -36,6 +36,10 @@ function profile(p, ya, yb) {
   const out = p.slice(); for (let i = 0; i < m; i++) out[i * 3 + 1] = y[i]; return out;
 }
 
+// Pueblos: cruce, metros de travesía por cada rama y nombre. Dentro el límite es 50
+const RADARS = [[0, 180, 1], [0, 1130, -1], [1, 560, 1], [2, 900, -1], [2, 3600, 1], [4, 700, 1], [5, 1450, -1], [6, 3700, 1], [7, 900, -1], [8, 950, 1]];      // tramo, sitio aproximado (se busca la recta) y lado
+const TOWNS = [[0, 300, 'Villalago'], [1, 180, 'Fuentefría'], [2, 180, 'Robledal']];
+
 // Red de carreteras. Convenio: tangente (tx,tz); lat > 0 es la izquierda de la marcha (tz,-tx).
 export class Roads {
   constructor(data) {
@@ -44,8 +48,9 @@ export class Roads {
     this.tunnels = TUNNELS.map(([id, a, b, name, hue]) => { const t = { e: this.edges[id], a, b, name, hue, L: b - a }; t.e.tun.push(t); return t; });
     this.views = VIEWS.map(([id, s, g, name, d]) => { const e = this.edges[id], o = this.at(e, s, {}), l = HW + 4.2, v = { e, s, g, d, name, x: o.x + o.tz * g * l, y: o.y, z: o.z - o.tx * g * l }; (e.lay ||= []).push(v); return v; });
     this.edges.forEach((e) => { this.nodes[e.a].edges.push({ e, dir: 1 }); this.nodes[e.b].edges.push({ e, dir: -1 }); });
-    this.grid = new Map();
+    this.towns = TOWNS.map(([id, r, name]) => ({ n: this.nodes[id], x: this.nodes[id].x, z: this.nodes[id].z, r, name })); this.grid = new Map();
     this.edges.forEach((e) => { for (let i = 0; i < e.n - 1; i++) { const k = this._key(e.x[i], e.z[i]); let l = this.grid.get(k); if (!l) this.grid.set(k, l = []); l.push(e, i); } });
+    this.radars = RADARS.map(([id, s0, g]) => { const e = this.edges[id]; let best = 1e9, s = s0; for (let q = s0 - 130; q <= s0 + 130; q += 10) { if (this.tunnel(e, q, 150) || e.lay?.some((v) => Math.abs(v.s - q) < 40)) continue; let c = Math.abs(q - s0) * 2e-5; for (let u = -60; u <= 60; u += 10) c += Math.abs(this.at(e, q + u, {}).k); if (c < best) { best = c; s = q; } } const o = this.at(e, s, {}); return { e, s, g, lim: this.limit(e, s), x: o.x + o.tz * g * (HW + 1.7), z: o.z - o.tx * g * (HW + 1.7), y: o.y, a: Math.atan2(o.tx, o.tz) }; });
     this.hit = {}; this.jn = { d: 0, y: 0 };
     for (const n of this.nodes) n.arms = n.edges.map(({ e, dir }) => { const a = []; for (let i = 0; i < 24; i++) { const q = dir > 0 ? i : e.n - 1 - i; a.push(e.x[q], e.y[q], e.z[q]); } return a; });
   }
@@ -64,6 +69,9 @@ export class Roads {
   // Fondo del apartadero de un mirador a u metros de su centro, y el que hay junto a un punto de nearest()
   lay(v, u) { return 8.4 * (1 - sstep(10, 20, Math.abs(u))); }
   bay(r, m = 0) { if (r.e.lay) for (const v of r.e.lay) { const u = r.s - v.s; if (Math.abs(u) < 20 + m && r.lat * v.g > 0) return this.lay(v, u); } return 0; }
+  // Pueblo de un punto de la carretera, y límite de velocidad
+  town(e, s, m = 0) { for (const t of this.towns) if ((e.a === t.n.id && s < t.r + m) || (e.b === t.n.id && s > e.len - t.r - m)) return t; return null; }
+  limit(e, s) { return this.town(e, s) ? 50 : e.id < 2 ? 80 : 60; }
   tunnel(e, s, m = 0) { for (const t of e.tun) if (s >= t.a - m && s <= t.b + m) return t; return null; }
   _key(x, z) { return (Math.floor(x / CELL) + 500) * 1000 + Math.floor(z / CELL) + 500; }
 
@@ -231,10 +239,10 @@ export function buildRoadMeshes(scene, roads, terrain, A, low) {
 }
 
 // ---------- señales, hitos y paneles ----------
-const SIGN = { curveL: 0, curveR: 1, lim40: 2, lim60: 3, lim80: 4, chevL: 5, chevR: 6, snow: 7, deer: 8, bends: 9 };
+const SIGN = { curveL: 0, curveR: 1, lim40: 2, lim60: 3, lim80: 4, chevL: 5, chevR: 6, snow: 7, deer: 8, bends: 9, lim50: 10, radar: 11 };
 function signAtlas() {
-  return canvasTex(1024, 512, (x, W) => {
-    const S = 204; x.clearRect(0, 0, W, 512);
+  return canvasTex(1024, 1024, (x, W) => {
+    const S = 204; x.clearRect(0, 0, W, W);
     const cell = (i, f) => { x.save(); x.translate((i % 5) * S + S / 2, Math.floor(i / 5) * S + S / 2); f(); x.restore(); };
     const tri = (f) => () => { x.lineJoin = 'round'; x.beginPath(); x.moveTo(0, -78); x.lineTo(84, 66); x.lineTo(-84, 66); x.closePath(); x.lineWidth = 26; x.strokeStyle = '#c3161c'; x.stroke(); x.fillStyle = '#f4f3ee'; x.fill(); x.strokeStyle = x.fillStyle = '#121212'; x.lineWidth = 13; x.lineCap = 'round'; f(); };
     const lim = (n) => () => { x.beginPath(); x.arc(0, 0, 92, 0, 7); x.fillStyle = '#c3161c'; x.fill(); x.beginPath(); x.arc(0, 0, 70, 0, 7); x.fillStyle = '#f4f3ee'; x.fill(); x.fillStyle = '#121212'; x.font = '700 82px Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(n, 0, 6); };
@@ -243,7 +251,8 @@ function signAtlas() {
     [curve(1), curve(-1), lim('40'), lim('60'), lim('80'), chev(-1), chev(1),
       tri(() => { x.lineWidth = 8; for (let i = 0; i < 3; i++) { x.rotate(Math.PI / 3); x.beginPath(); x.moveTo(0, -30); x.lineTo(0, 30); x.stroke(); } }),
       tri(() => { x.beginPath(); x.ellipse(0, 14, 28, 13, -.3, 0, 7); x.fill(); x.lineWidth = 7; for (const q of [-18, -8, 12, 22]) { x.beginPath(); x.moveTo(q, 18); x.lineTo(q - 4, 48); x.stroke(); } x.beginPath(); x.moveTo(22, 4); x.lineTo(34, -22); x.lineTo(26, -44); x.moveTo(34, -22); x.lineTo(46, -40); x.stroke(); }),
-      tri(() => { x.beginPath(); x.moveTo(12, 50); x.bezierCurveTo(-40, 20, 40, 4, -6, -32); x.stroke(); }),
+      tri(() => { x.beginPath(); x.moveTo(12, 50); x.bezierCurveTo(-40, 20, 40, 4, -6, -32); x.stroke(); }), lim('50'),
+      () => { x.fillStyle = '#f4f3ee'; x.fillRect(-94, -94, 188, 188); x.lineWidth = 9; x.strokeStyle = '#121212'; x.strokeRect(-84, -84, 168, 168); x.fillStyle = '#121212'; x.fillRect(-58, -34, 64, 44); x.beginPath(); x.moveTo(4, -22); x.lineTo(24, -34); x.lineTo(24, 10); x.lineTo(4, -2); x.fill(); x.lineWidth = 8; for (const k of [18, 34, 50]) { x.beginPath(); x.arc(22, -12, k, -.6, .6); x.stroke(); } x.font = '700 38px Arial'; x.textAlign = 'center'; x.fillText('RADAR', 0, 58); },
     ].forEach((f, i) => cell(i, f));
   });
 }
@@ -259,13 +268,16 @@ export function buildRoadside(scene, roads, terrain) {
       put(e, i - 34, 1, left ? SIGN.curveL : SIGN.curveR); if (i + 34 < e.n - 10) put(e, i + 34, -1, left ? SIGN.curveR : SIGN.curveL);
       if (R < 34) for (let o = -8; o <= 8; o += 4) { const g = left ? -1 : 1, q = i + o; if (roads.tunnel(e, e.s[q], 3) || roads.bay({ e, s: e.s[q], lat: g }, 3)) continue; const x = e.x[q] + e.tz[q] * g * (HW + 1.7), z = e.z[q] - e.tx[q] * g * (HW + 1.7); for (const f of [1, -1]) spots.push({ x, z, a: Math.atan2(-e.tx[q] * f, -e.tz[q] * f) + (left ? .35 : -.35) * f, type: (f > 0) === left ? SIGN.chevL : SIGN.chevR, size: .75, h: .95 }); }
     }
-    for (let i = 130; i < e.n - 60; i += 420) { put(e, i, 1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); put(e, e.n - i, -1, e.id < 2 ? SIGN.lim80 : SIGN.lim60); }
+    for (let i = 130; i < e.n - 60; i += 420) { const l = e.id < 2 ? SIGN.lim80 : SIGN.lim60; if (!roads.town(e, e.s[i], 30)) put(e, i, 1, l); if (!roads.town(e, e.s[e.n - i], 30)) put(e, e.n - i, -1, l); }
+    const ix = (s) => clamp(Math.round(s / e.len * (e.n - 1)), 0, e.n - 1), town = (d, s) => { put(e, ix(s + d * 14), d, e.id < 2 ? SIGN.lim80 : SIGN.lim60); put(e, ix(s + d * 8), -d, SIGN.lim50); };      // entrada y salida de los pueblos
+    for (const t of roads.towns) { if (e.a === t.n.id) town(1, t.r); if (e.b === t.n.id) town(-1, e.len - t.r); }
+    for (const q of roads.radars) if (q.e === e) for (const d of [1, -1]) { put(e, ix(q.s - d * 120), d, SIGN.radar, .8, 1.35); put(e, ix(q.s - d * 120), d, { 50: SIGN.lim50, 60: SIGN.lim60, 80: SIGN.lim80 }[q.lim], .8, 2.2); }
     for (const d of [1, -1]) { const i = d > 0 ? 30 : e.n - 31; if (e.id > 1) put(e, i, d, r() < .5 ? SIGN.bends : SIGN.snow); else put(e, i, d, SIGN.deer); }
   }
   // Placas: un único InstancedMesh con celda del atlas por instancia
   const plate = new THREE.PlaneGeometry(1, 1), cells = new Float32Array(spots.length), im = (g, m, n) => { const q = new THREE.InstancedMesh(g, m, n); q.castShadow = true; q.frustumCulled = false; scene.add(q); return q; };
   const pm = patch(new THREE.MeshStandardMaterial({ map: signAtlas(), alphaTest: .5, roughness: .45, side: THREE.DoubleSide }), 'sign', {
-    vpars: 'attribute float aCell; varying vec2 vSg;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvSg = (vec2(mod(aCell, 5.), floor(aCell / 5.)) + vec2(uv.x, 1. - uv.y)) * vec2(204. / 1024., 204. / 512.);']],
+    vpars: 'attribute float aCell; varying vec2 vSg;', vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvSg = (vec2(mod(aCell, 5.), floor(aCell / 5.)) + vec2(uv.x, 1. - uv.y)) * vec2(204. / 1024.);']],
     fpars: 'varying vec2 vSg;', frag: [['#include <map_fragment>', 'vec4 sg = texture2D(map, vec2(vSg.x, 1. - vSg.y)); if (!gl_FrontFacing) sg.rgb = vec3(.32); diffuseColor = sg;'], ['#include <emissivemap_fragment>', 'if (gl_FrontFacing) totalEmissiveRadiance += diffuseColor.rgb * .05;']],
   });
   const plates = im(plate, pm, spots.length), pole = new GeoBuilder().box(.06, 1, .06, 0, .5, 0, 0x8b8f93, .5, .7).build(), poles = im(pole, vertexMat(), spots.length), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), V = new THREE.Vector3(), S3 = new THREE.Vector3();

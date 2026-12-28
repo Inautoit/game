@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { clamp, lerp, sstep, patch, GeoBuilder, vertexMat, PROBE, PROBE_PARS } from './util.js';
+import { clamp, lerp, sstep, patch, GeoBuilder, vertexMat, PROBE, PROBE_PARS, canvasTex } from './util.js';
 
 // Carrocerías modeladas como superficies implícitas: perfil lateral, planta y sección
 // se cortan entre sí con radios suaves y se mallan con "surface nets". Cristales, faros,
@@ -101,15 +101,18 @@ function meshBody(s) {
 }
 
 // ---------- material de carrocería ----------
+const LIVERY = (s) => !s.police ? '' : `{ float sd0 = smoothstep(.5, .6, abs(n0.x)), band = step(.50, p.y) * step(p.y, .70), row = floor((p.y - .50) / .10), chk = mod(floor(p.z / .34) + row, 2.); paint = mix(paint, mix(vec3(.012, .045, .30), vec3(.78, .80, .82), chk), band * sd0);
+          vec2 tp = vec2(.5 - sign(p.x) * (p.z + .12) / 1.25, .5 + (p.y - .80) / .21), th = vec2(.5 + p.x / 1.05, .5 - (p.z - 1.55) / .34); float ts = texture2D(tPoli, tp).r * sd0 * step(abs(tp.x - .5), .5) * step(abs(tp.y - .5), .5), tt = texture2D(tPoli, th).r * step(.6, n0.y) * step(.5, p.z) * step(abs(th.x - .5), .5) * step(abs(th.y - .5), .5); paint = mix(paint, vec3(.012, .045, .30), max(ts, tt)); }`;
 function bodyMat(s) {
   const v = (a) => new THREE.Vector4(a[0], a[1], a[2] ?? 0, a[3] ?? 0);
   const u = { sL: v([s.L / 2, s.zf, s.zr, s.arch]), sG: v([s.zH, s.zRh, s.zB, s.zC]), sD: v([...s.doors, s.cS]), sH: v([...s.hood, s.trunk, s.black]), sHl: v(s.hl), sGr: v(s.gr), sIn: v(s.in), sTl: v(s.tl),
     sX: v([s.wR, s.hl[4], s.bar, s.darkRoof]), sY: v([s.glassTop, s.pillars || 0, s.W[Math.floor(s.W.length / 2)][1], s.twin]) };
   const uniforms = {}; for (const k in u) uniforms[k] = { value: u[k] };
-  return patch(new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.15 }), 'carbody', {
+  if (s.police) uniforms.tPoli = { value: canvasTex(512, 128, (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, 512, 128); x.fillStyle = '#fff'; x.font = '800 118px "Barlow Condensed", Arial'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('POLICÍA', 256, 70, 490); }, false) };
+  return patch(new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: .5, roughness: .35, clearcoat: 1, clearcoatRoughness: .035, envMapIntensity: 1.15 }), s.police ? 'carbodypoli' : 'carbody', {
     uniforms, vpars: 'attribute vec3 aC; attribute vec4 iLight; varying vec3 vC, vP, vN0; varying vec4 vLt;',
     vert: [['#include <begin_vertex>', '#include <begin_vertex>\nvC = aC; vP = position; vN0 = normal; vLt = iLight;']],
-    fpars: PROBE_PARS + `uniform vec4 sL, sG, sD, sH, sHl, sGr, sIn, sTl, sX, sY; uniform float uNight; varying vec3 vC, vP, vN0; varying vec4 vLt; float bR, bM, bCC; vec3 bE;
+    fpars: PROBE_PARS + (s.police ? 'uniform sampler2D tPoli;' : '') + `uniform vec4 sL, sG, sD, sH, sHl, sGr, sIn, sTl, sX, sY; uniform float uNight; varying vec3 vC, vP, vN0; varying vec4 vLt; float bR, bM, bCC; vec3 bE;
       float rb(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }
       float cov(float d) { float w = fwidth(d) + 1e-5; return clamp(.5 - d / w, 0., 1.); }                // dentro = d < 0
       float seam(float d, float hw) { float w = max(fwidth(d), 1e-5); return clamp((hw + w * .5 - abs(d)) / w, 0., 1.) * min(1., 2. * hw / w); }`,
@@ -118,7 +121,7 @@ function bodyMat(s) {
         vec3 p = vP, n0 = normalize(vN0); float ax = abs(p.x), r = vC.x, sd = vC.y, bt = vC.z;
         vec2 wf = vec2(p.z - sL.y, p.y - sX.x), wr = vec2(p.z - sL.z, p.y - sX.x); float dw = min(length(wf), length(wr)) - sL.w;
         float inner = sY.z - .34; if (ax > inner && dw < 0.) discard;
-        vec3 paint = diffuseColor.rgb, c = paint; bR = .34; bM = .55; bCC = 1.; bE = vec3(0.);
+        vec3 paint = diffuseColor.rgb; ${LIVERY(s)} vec3 c = paint; bR = .34; bM = .55; bCC = 1.; bE = vec3(0.);
         float front = step(0., p.z) * smoothstep(.05, .2, n0.z), rear = step(p.z, 0.) * smoothstep(.05, .2, -n0.z), sideF = smoothstep(.45, .6, abs(n0.x)), topF = smoothstep(.5, .65, n0.y);
         // --- plásticos bajos y pasos de rueda ---
         float low = p.y - sH.w; low = min(low, dw - .035 * step(.4, sH.w));
@@ -213,11 +216,12 @@ function trims(s) {
 
 // Un tipo de vehículo listo para dibujar `count` unidades
 export class VehicleModel {
-  constructor(type, count, scene, scale = 1) {
+  // like: modelo ya hecho del mismo tipo, para compartir su malla; con él, el coche va rotulado de policía
+  constructor(type, count, scene, scale = 1, like = null) {
     const s = this.spec = { ...TYPES[type] }; if (scale > 1) s.res *= scale; this.count = count;
-    const g = meshBody(s); this.light = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); this.light.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iLight', this.light);
-    this.body = new THREE.InstancedMesh(g, bodyMat(s), count); this.trim = new THREE.InstancedMesh(trims(s), VehicleModel.trimMat ??= vertexMat({ car: true, side: THREE.DoubleSide }), count);
-    this.wheel = new THREE.InstancedMesh(makeWheel(s.wR, s.wW, !!s.twin, 26), VehicleModel.wheelMat ??= vertexMat({ car: true }), count * 4);
+    const share = (o) => { const q = new THREE.BufferGeometry(); q.index = o.index; for (const k in o.attributes) if (k !== 'iLight') q.setAttribute(k, o.attributes[k]); return q; }, g = like ? share(like.body.geometry) : meshBody(s); s.police = !!like; this.light = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4); this.light.setUsage(THREE.DynamicDrawUsage); g.setAttribute('iLight', this.light);
+    this.body = new THREE.InstancedMesh(g, bodyMat(s), count); this.trim = new THREE.InstancedMesh(like ? like.trim.geometry : trims(s), VehicleModel.trimMat ??= vertexMat({ car: true, side: THREE.DoubleSide }), count);
+    this.wheel = new THREE.InstancedMesh(like ? like.wheel.geometry : makeWheel(s.wR, s.wW, !!s.twin, 26), VehicleModel.wheelMat ??= vertexMat({ car: true }), count * 4);
     this.parts = [this.body, this.trim, this.wheel];
     for (const m of this.parts) { m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); }
     this.wheelPos = [[1, s.zf], [-1, s.zf], [1, s.zr], [-1, s.zr]].map(([g2, z]) => new THREE.Vector3(g2 * s.track / 2, s.wR, z));

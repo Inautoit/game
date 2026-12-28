@@ -14,11 +14,14 @@
 <canvas id="game" tabindex="-1" aria-label="Vista del juego"></canvas>
 
 <section id="hud" aria-hidden="true">
-  <div class="place"><b id="road"></b><span id="alt"></span><span id="vcount"></span></div>
+  <div class="place"><b id="road"></b><span id="alt"></span><span id="vcount"></span><span id="fines"></span></div>
   <canvas id="mini" title="Abrir el mapa"></canvas>
+  <div id="limit" hidden></div>
   <div class="speed"><canvas id="tach"></canvas><div><b id="kmh">0</b><span>km/h</span><i id="gear">N</i></div></div>
   <div class="tools"><button id="btilt" hidden>Controles</button><button id="bgear" hidden>Cambio auto</button><button id="bcam">Cámara</button><button id="breset">A la carretera</button><button id="bpause">Pausa</button></div>
 </section>
+<div id="chase" hidden><b>Te persiguen</b> <span id="cdist"></span><div class="track"><i id="cbar"></i></div><small>Aléjate para perderlos</small></div>
+<div id="agent" role="status" hidden></div>
 <button id="seeview" hidden>Ver mirador</button>
 <div id="toast" role="status"><b></b><span></span></div>
 
@@ -47,6 +50,7 @@
     <label>Calidad gráfica<select class="quality" id="quality"><option value="low">Baja</option><option value="medium">Media</option><option value="high">Alta</option></select></label>
     <label id="senslab" hidden>Sensibilidad al inclinar<input id="sens" type="range" min="0" max="100" step="10"></label>
     <label class="chk" id="wetlab" hidden><input id="wet" type="checkbox"> Mojado</label>
+    <label class="chk"><input id="cops" type="checkbox"> Policía y radares</label>
     <label class="chk"><input id="tuned" type="checkbox"> Escape reprogramado (brap en cada cambio)</label>
     <label class="chk"><input id="assist" type="checkbox"> Ayudas a la conducción (ABS, tracción y estabilidad)</label>
     <label class="chk"><input id="neck" type="checkbox"> Movimiento de cámara (cabeza, baches y vibración)</label>
@@ -57,7 +61,7 @@
     <p class="more">Audi R8 V10: «<a href="https://sketchfab.com/3d-models/audi-r8-3d-model-d999506c52cf4313aad5220f4af2da6c" target="_blank" rel="noopener">Audi R8 3D model</a>» de IPfuentes en Sketchfab, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adaptado.</p>
     <p class="more">Porsche 911 GT3 RS: «<a href="https://sketchfab.com/3d-models/porsche-911-gt3-78d5c47ab2554c2592b7e499179a0792" target="_blank" rel="noopener">Porsche 911 GT3</a>» de ChevroletSS en Sketchfab, <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adaptado.</p>
     <p class="more">Toyota Supra: modelo de Harsh Wakchaure (rogerharsh_w), adaptado. Nissan GT-R: modelo adaptado; autor por confirmar. Proyecto sin relación con BMW, Volkswagen, Dodge, Porsche, Audi, Toyota ni Nissan.</p>
-    <p class="more">Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY, editados), Andreabarata, EverydaySounds, JorisDJN, editboy23, Walking.With.Microphones, richwise, modusmogulus, YannSauvin, craigsmith, Sadiquecat, EwanPenman11, jerry.berumen (CC BY) y mrpeet (CC BY-NC).</p>
+    <p class="more">Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY, editados), Andreabarata, EverydaySounds, JorisDJN, editboy23, Walking.With.Microphones, richwise, modusmogulus, YannSauvin, craigsmith, Sadiquecat, Halbwachs, JORDI77RS, Cinetony, Tonik1105, EwanPenman11, jerry.berumen (CC BY) y mrpeet (CC BY-NC).</p>
     <p class="more">También: H claxon, L luces, T cambia la hora, N silencia. Arrastra para mirar alrededor. Con mando: gatillos para acelerar y frenar, A freno de mano, Y cámara, B claxon, X volver a la carretera.</p>
   </div>
 </section>

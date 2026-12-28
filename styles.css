@@ -105,3 +105,15 @@ label[hidden] { display: none !important; }
 .man #gas { transition: transform .08s; } .man #gas::before { content: '▲'; display: block; font-size: 20px; line-height: 1; margin-bottom: 14px; }
 .sube #touch #gas { border-color: #ff3b43; background: rgba(224, 40, 48, .55); } .nogear #gear { color: #ff3b43; }
 @media (max-width: 520px) { .tilt #gdown { bottom: 60px; height: 80px; } }
+
+/* policía: límite de la vía, lo que dice el agente y la persecución */
+#limit { position: absolute; right: 216px; bottom: 26px; width: 58px; height: 58px; border-radius: 50%; background: #fff; border: 7px solid #c3161c; color: #14191d; display: grid; place-content: center; font: 700 25px/1 var(--d); text-shadow: none; } #limit[hidden] { display: none; }
+#limit.over { background: #c3161c; color: #fff; border-color: #fff; }
+.touch #limit { bottom: auto; top: 140px; right: 126px; width: 44px; height: 44px; border-width: 5px; font-size: 19px; }
+#agent, #chase { display: none; position: fixed; left: 50%; transform: translateX(-50%); pointer-events: none; text-align: center; border-radius: 6px; max-width: 92vw; }
+[data-mode=drive] #agent:not([hidden]), [data-mode=drive] #chase:not([hidden]) { display: block; }
+#agent { top: 24%; background: rgba(12, 17, 21, .82); color: #fff; font: 600 25px/1.2 var(--d); padding: 12px 24px; }
+#chase { top: 16px; background: #1746d1; color: #fff; padding: 8px 20px 9px; width: 250px; } #chase b, #chase span { font: 700 21px/1.1 var(--d); } #chase .track { margin: 6px 0 4px; background: rgba(255, 255, 255, .3); } #chase .track i { background: #fff; transition: none; } #chase small { font-size: 13px; }
+@media (max-width: 900px) { #chase { top: 66px; width: 210px; } .touch #agent { top: 30%; font-size: 21px; } }
+@media (max-width: 520px) { .touch #limit { top: 190px; right: 124px; } #chase { top: 128px; } #agent { top: 38%; width: 88vw; } }
+#chase:not([hidden]) ~ #toast { top: 112px; } @media (max-width: 900px) { #chase:not([hidden]) ~ #toast { top: 160px; } }

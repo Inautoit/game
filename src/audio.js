@@ -92,7 +92,7 @@ export class Audio {
   start() {
     if (this.c) { this.c.resume(); return; } const C = window.AudioContext || window.webkitAudioContext; if (!C) return; const c = this.c = new C(), out = this.out = c.createGain(); out.gain.value = .65; const master = this.master = c.createGain(); master.gain.value = this.on ? 1 : 0;
     const comp = c.createDynamicsCompressor(); comp.threshold.value = -14; const lim = c.createWaveShaper(), lc = new Float32Array(2049); for (let i = 0; i < 2049; i++) { const x = i / 1024 - 1, a = Math.abs(x); lc[i] = Math.sign(x) * (a < .7 ? a : .7 + .27 * Math.tanh((a - .7) / .27)); } lim.curve = lc; out.connect(comp).connect(master).connect(lim).connect(c.destination);   // el limitador evita que los estallidos saturen
-    this._space(c, master); this.carOut = carBus(c, this.dry); this._engine();
+    this._space(c, master); this.carOut = carBus(c, this.dry); this._engine(); this._world(c);
     const sr = c.sampleRate, rpm0 = 3000, cyc = 120 / rpm0, N = 12, len = Math.round(cyc * N * sr), mk = (bright) => { const b = c.createBuffer(1, len, sr), d = b.getChannelData(0), var6 = [1, .86, .97, .82, 1.04, .9]; for (let k = 0; k < N * 6; k++) { const t0 = k / 6 * cyc * sr, a = var6[k % 6] * (.93 + Math.random() * .14); for (let i = 0; i < sr * .05; i++) { const t = i / sr, s = a * (Math.sin(t * 6.283 * 92) * Math.exp(-t * 62) + .55 * Math.sin(t * 6.283 * 205 + .6) * Math.exp(-t * 95) + bright * .5 * Math.sin(t * 6.283 * 540) * Math.exp(-t * 190) + bright * .35 * (Math.random() * 2 - 1) * Math.exp(-t * 260)); d[Math.round(t0 + i) % len] += s * .4; } } return b; };
     const loop = (b, dest, g = 0) => { const s = c.createBufferSource(); s.buffer = b; s.loop = true; const n = c.createGain(); n.gain.value = g; s.connect(n).connect(dest); s.start(); return { s, g: n.gain }; };
     this.lp = c.createBiquadFilter(); this.lp.type = 'lowpass'; this.lp.frequency.value = 900; const sh = c.createWaveShaper(), cu = new Float32Array(512); for (let i = 0; i < 512; i++) cu[i] = Math.tanh((i / 256 - 1) * 2.2); sh.curve = cu; this.lp.connect(sh).connect(out); this.e1 = loop(mk(.15), this.lp); this.e2 = loop(mk(1), this.lp);
@@ -100,6 +100,19 @@ export class Audio {
     const band = (type, f, q) => { const b = c.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q; b.connect(out); const n = loop(nb, b); n.f = b.frequency; return n; };
     this.hiss = band('highpass', 2100, .4); this.wind = band('bandpass', 500, .5); this.roll = band('lowpass', 260, .4); this.gravel = band('bandpass', 1500, .6); this.sq = band('bandpass', 820, 7); this.sq2 = band('bandpass', 1240, 10);
     this.pan = c.createPanner(); this.pan.panningModel = 'equalpower'; this.pan.distanceModel = 'inverse'; this.pan.refDistance = 6; this.pan.rolloffFactor = 1.6; this.pan.connect(out); const ps = c.createGain(); ps.gain.value = .5; this.pan.connect(ps).connect(this.send); const tf = c.createBiquadFilter(); tf.type = 'lowpass'; tf.frequency.value = 700; tf.connect(this.pan); this.tr = loop(nb, tf); this.te = loop(mk(.1), tf); this.te.s.playbackRate.value = .6;
+  }
+  // Sonidos grabados del mundo: sirena, terraza, campana y disparo del radar. Se bajan al empezar a conducir
+  async _world(c) {
+    try { const [w, info] = await Promise.all([fetch(`${this.base}mundo.wav`).then((r) => r.arrayBuffer()), fetch(`${this.base}mundo.json`).then((r) => r.json())]), pcm = new Int16Array(w.slice(44)), cut = ([a, n]) => { const b = c.createBuffer(1, n, info.sr), d = b.getChannelData(0); for (let i = 0; i < n; i++) d[i] = pcm[a + i] / 32768; return b; };
+      const spot = (b, ref, roll) => { const p = c.createPanner(), f = c.createBiquadFilter(), g = c.createGain(), s = c.createBufferSource(); p.panningModel = 'equalpower'; p.distanceModel = 'inverse'; p.refDistance = ref; p.rolloffFactor = roll; f.type = 'lowpass'; f.frequency.value = 6000; g.gain.value = 0; s.buffer = b; s.loop = true; s.connect(g).connect(f).connect(p).connect(this.dry); s.start(0, Math.random() * b.duration); return { p, f, g: g.gain, s }; };
+      this.world = { sir: spot(cut(info.sirena), 14, 1.1), bar: spot(cut(info.terraza), 7, 1.5), bell: cut(info.campana), foto: cut(info.foto) }; } catch (e) { console.warn('Sin sonidos del mundo', e); }
+  }
+  once(k, v, lp = 9000) { const W = this.world; if (!W || !this.c) return; const c = this.c, s = c.createBufferSource(), f = c.createBiquadFilter(), g = c.createGain(); f.type = 'lowpass'; f.frequency.value = lp; g.gain.value = v; s.buffer = W[k]; s.connect(f).connect(g).connect(this.dry); s.start(); }
+  // sir, bar: {x, z} respecto al coche con d y, en la sirena, dv (velocidad a la que se acerca)
+  around(sir, bar, inside) {
+    const W = this.world; if (!W) return; const t = this.c.currentTime, S = (p, v, k = .06) => p.setTargetAtTime(v, t, k), at = (o, q) => { if (o.p.positionX) { S(o.p.positionX, q.x); S(o.p.positionZ, q.z); } else o.p.setPosition(q.x, 0, q.z); };
+    S(W.sir.g, sir ? .62 * (inside ? .6 : 1) : 0, sir ? .08 : .25); if (sir) { at(W.sir, sir); S(W.sir.s.playbackRate, clamp(1 + sir.dv / 343, .85, 1.2)); S(W.sir.f.frequency, (inside ? 1700 : 6500) / (1 + sir.d / 260)); }
+    S(W.bar.g, bar ? .55 * (inside ? .5 : 1) : 0, .3); if (bar) { at(W.bar, bar); S(W.bar.f.frequency, (inside ? 1500 : 7000) / (1 + bar.d / 90)); }
   }
   // Reverberación, solo dentro de los túneles: corta en los cortos y larga en los largos
   _space(c, master) {

@@ -27,7 +27,7 @@ function church() {
 }
 
 export function buildVillage(scene, roads, terrain) {
-  const kinds = [[chalet(9, 11, 2, true), 9, 11], [chalet(8, 9, 1, false), 8, 9], [chalet(10.5, 12, 3, true), 10.5, 12], [chalet(7.5, 10, 2, false), 7.5, 10]], lists = kinds.map(() => []), houses = [], lamps = [], r = rng(31), t = {};
+  const kinds = [[chalet(9, 11, 2, true), 9, 11], [chalet(8, 9, 1, false), 8, 9], [chalet(10.5, 12, 3, true), 10.5, 12], [chalet(7.5, 10, 2, false), 7.5, 10]], lists = kinds.map(() => []), meshes = [], houses = [], lamps = [], r = rng(31), t = {};
   const free = (x, z, R) => { for (const h of houses) if (Math.hypot(h.x - x, h.z - z) < h.R + R + 2) return false; for (const [a, b] of [[0, 0], [R, 0], [-R, 0], [0, R], [0, -R], [R * .7, R * .7], [-R * .7, -R * .7], [R * .7, -R * .7], [-R * .7, R * .7]]) { const q = roads.nearest(x + a, z + b, 18, t); if (q && q.dist < HW + 3.2) return false; } return true; };
   const V = roads.nodes[0];
   for (const e of roads.edges) for (let i = 12; i < e.n - 12; i += 7) for (const g of [1, -1]) {
@@ -37,16 +37,22 @@ export function buildVillage(scene, roads, terrain) {
     const a = Math.atan2(-e.tz[i] * g, e.tx[i] * g) + (r() - .5) * .16; let y = 1e9, my = -1e9; for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) { const h = terrain.h(x + u * w * .4, z + v * d * .4); y = Math.min(y, h); my = Math.max(my, h); } y = Math.max(y, my - 1.6);
     const h = { x, z, a, y, w: w + .3, d: d + .3, R }; houses.push(h); lists[k].push(h);
   }
-  { let best = null; for (let i = 0; i < 900 && !best; i++) { const a = r() * 6.28, d = 45 + r() * 110, x = V.x + Math.cos(a) * d, z = V.z + Math.sin(a) * d; if (terrain.slope(x, z) < .16 && free(x, z, 13)) best = { x, z, a: Math.atan2(V.x - x, V.z - z), y: terrain.h(x, z), w: 9.5, d: 26, R: 14 }; } if (best) { houses.push(best); kinds.push([church()]); lists.push([best]); } }
+  // Los otros dos pueblos, más pequeños y con su propio sorteo: el primero queda como estaba
+  { const r = rng(77); for (const T of roads.towns.slice(1)) for (const { e, dir } of T.n.edges) for (let s = 24; s < T.r - 6; s += 13) for (const g of [1, -1]) {
+    if (r() > .72) continue; const o = roads.at(e, dir > 0 ? s : e.len - s, {}); if (roads.tunnel(e, dir > 0 ? s : e.len - s, 20)) continue; const k = (r() * 4) | 0, [, w, d] = kinds[k], off = HW + 5 + d / 2 + r() * 4 + (r() < .3 ? 12 : 0), x = o.x + o.tz * g * off, z = o.z - o.tx * g * off, R = Math.hypot(w, d) / 2;
+    if (terrain.slope(x, z) > .3 || terrain.h(x, z) < terrain.lake + 3 || !free(x, z, R * .85)) continue; let y = 1e9, my = -1e9; for (const [u, v] of [[1, 1], [1, -1], [-1, 1], [-1, -1], [0, 0]]) { const h = terrain.h(x + u * w * .4, z + v * d * .4); y = Math.min(y, h); my = Math.max(my, h); }
+    const h = { x, z, a: Math.atan2(-o.tz * g, o.tx * g) + (r() - .5) * .16, y: Math.max(y, my - 1.6), w: w + .3, d: d + .3, R }; houses.push(h); lists[k].push(h); } }
+  let tower = null; { let best = null; for (let i = 0; i < 900 && !best; i++) { const a = r() * 6.28, d = 45 + r() * 110, x = V.x + Math.cos(a) * d, z = V.z + Math.sin(a) * d; if (terrain.slope(x, z) < .16 && free(x, z, 13)) best = { x, z, a: Math.atan2(V.x - x, V.z - z), y: terrain.h(x, z), w: 9.5, d: 26, R: 14 }; } if (best) { tower = best; houses.push(best); kinds.push([church()]); lists.push([best]); } }
   const mat = buildMat();
   const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), O = new THREE.Vector3(1, 1, 1);
-  lists.forEach((l, k) => { if (!l.length) return; const m = new THREE.InstancedMesh(kinds[k][0], mat, l.length); l.forEach((h, i) => m.setMatrixAt(i, M.compose(new THREE.Vector3(h.x, h.y, h.z), Q.setFromAxisAngle(Y, h.a), O))); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); });
-  // farolas del pueblo
-  for (const { e, dir } of V.edges) for (let i = 9; i < 150; i += 14) { const q = dir > 0 ? i : e.n - 1 - i, g = (i / 14 | 0) % 2 ? 1 : -1; lamps.push({ x: e.x[q] + e.tz[q] * g * (HW + 1.9), z: e.z[q] - e.tx[q] * g * (HW + 1.9), a: Math.atan2(-e.tz[q] * g, e.tx[q] * g) }); }
+  // Una malla por pueblo y tipo: las casas que no están en el encuadre no se dibujan
+  const zone = (h) => roads.towns.findIndex((t) => Math.hypot(h.x - t.x, h.z - t.z) < t.r + 90); lists.forEach((all, k) => { for (let q = -1; q < roads.towns.length; q++) { const l = all.filter((h) => zone(h) === q); if (!l.length) continue; const m = new THREE.InstancedMesh(kinds[k][0], mat, l.length); l.forEach((h, i) => m.setMatrixAt(i, M.compose(new THREE.Vector3(h.x, h.y, h.z), Q.setFromAxisAngle(Y, h.a), O))); m.castShadow = m.receiveShadow = true; m.computeBoundingSphere(); scene.add(m); meshes.push(m); } });
+  // farolas de los pueblos
+  for (const T of roads.towns) for (const { e, dir } of T.n.edges) for (let i = 9; i < T.r / 2; i += 14) { const q = dir > 0 ? i : e.n - 1 - i, g = (i / 14 | 0) % 2 ? 1 : -1; lamps.push({ x: e.x[q] + e.tz[q] * g * (HW + 1.9), z: e.z[q] - e.tx[q] * g * (HW + 1.9), a: Math.atan2(-e.tz[q] * g, e.tx[q] * g) }); }
   const lg = new GeoBuilder().add(new THREE.CylinderGeometry(.05, .09, 6, 8), new THREE.Matrix4().makeTranslation(0, 2.9, 0), 0x2c3033, .34, .96).box(.07, .07, 1.7, 0, 5.85, .8, 0x2c3033, .34, .96).box(.2, .08, .6, 0, 5.8, 1.6, 0x3a3f42, .34, .96).box(.16, .03, .5, 0, 5.75, 1.6, 0xfff0d0, .3, -6).build();
   const lm = new THREE.InstancedMesh(lg, mat, lamps.length), glow = canvasTex(64, 64, (x) => { const g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.4, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); });
   const pool = new THREE.InstancedMesh(new THREE.PlaneGeometry(15, 15).rotateX(-Math.PI / 2), lightPool(glow, 0xffb266, 11, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }), lamps.length);
   lamps.forEach((l, i) => { l.y = terrain.h(l.x, l.z); lm.setMatrixAt(i, M.compose(new THREE.Vector3(l.x, l.y, l.z), Q.setFromAxisAngle(Y, l.a), O)); pool.setMatrixAt(i, M.compose(new THREE.Vector3(l.x + Math.sin(l.a) * 1.8, l.y + .5, l.z + Math.cos(l.a) * 1.8), Q, O)); });
   lm.castShadow = true; lm.computeBoundingSphere(); pool.computeBoundingSphere(); scene.add(lm, pool);
-  return { houses, lamps, glow, mat, setNight: (n) => { pool.visible = n > .2; pool.material.uniforms.k.value = n; } };
+  return { houses, meshes, tower, lamps, glow, mat, setNight: (n) => { pool.visible = n > .2; pool.material.uniforms.k.value = n; } };
 }

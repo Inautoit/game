@@ -17,7 +17,7 @@ function layers() {
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const i = y * N + x, dx = H[y * N + (x + 1) % N] - H[y * N + (x + N - 1) % N], dy = H[((y + 1) % N) * N + x] - H[((y + N - 1) % N) * N + x], o = (l * N * N + i) * 4; out[o] = Math.max(0, Math.min(255, 128 - dx * 80)); out[o + 1] = Math.max(0, Math.min(255, 128 - dy * 80)); out[o + 2] = Math.min(255, C[i * 2] * 160); out[o + 3] = Math.min(255, C[i * 2 + 1] * 255); } });
   const t = new THREE.DataArrayTexture(out, N, N, 4); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t;
 }
-// El canal de metal del vértice elige el material cuando es negativo: -1 cristal, -2 revoco, -3 madera, -4 piedra, -5 tejado, -6 luminaria.
+// El canal de metal del vértice elige el material cuando es negativo: -1 cristal, -2 revoco, -3 madera, -4 piedra, -5 tejado, -6 luminaria, -7 cristalera de bar (siempre encendida de noche).
 let cached;
 export function buildMat() {
   if (cached) return cached; const m = cached = vertexMat({ side: THREE.DoubleSide }), old = m.onBeforeCompile, tex = layers();
@@ -25,17 +25,19 @@ export function buildMat() {
   m.onBeforeCompile = (s) => {
     old(s); s.uniforms.tS = { value: tex }; let v = s.vertexShader, f = s.fragmentShader;
     v = put(v, 'varying vec2 vRM;', 'varying vec2 vRM; varying vec3 vWh, vO, vOn;'); v = put(v, 'vRM = aRM;', 'vRM = aRM; vO = position; vOn = normal; vWh = vec3(instanceMatrix[3].xz * .37 + floor(position.xy / vec2(3., 2.7)) + floor(position.z / 3.), 0.);');
-    f = put(f, 'varying vec2 vRM;', 'precision highp sampler2DArray; uniform sampler2DArray tS; uniform float uNight; varying vec2 vRM; varying vec3 vWh, vO, vOn; vec4 sf; vec2 sU; float sK;');
+    f = put(f, 'varying vec2 vRM;', 'precision highp sampler2DArray; uniform sampler2DArray tS; uniform float uNight, uTime; varying vec2 vRM; varying vec3 vWh, vO, vOn; vec4 sf; vec2 sU; float sK;');
     f = put(f, '#include <color_fragment>', `#include <color_fragment>
       sK = floor(-vRM.y + .5); vec3 an = abs(vOn); sU = an.y > .6 ? vO.xz : an.x > an.z ? vO.zy : vO.xy; float la = sK - 2.;
       if (sK > 4.5) sU = vec2(vO.z, -abs(vO.x) * 1.2) * .42; else if (sK > 3.5) sU *= .5; else if (sK > 2.5) sU *= .5; else sU *= .45;
       sf = sK > 1.5 && sK < 5.5 ? texture(tS, vec3(sU, la)) : vec4(.5, .5, .625, 1.);
       diffuseColor.rgb *= sf.b * 1.6; if (sK > 1.5 && sK < 2.5) diffuseColor.rgb *= mix(vec3(.70, .66, .58), vec3(1.), smoothstep(-.2, 2.2, vO.y + (sf.b - .6) * 3.));`);
     f = put(f, 'float roughnessFactor = vRM.x;', 'float roughnessFactor = sK > 1.5 && sK < 5.5 ? sf.a : vRM.x;');
-    f = put(f, 'float metalnessFactor = vRM.y;', 'float metalnessFactor = max(vRM.y, 0.); if (sK == 1.) { metalnessFactor = .7; diffuseColor.rgb = vec3(.42, .47, .52); roughnessFactor = .06; }');
+    f = put(f, 'float metalnessFactor = vRM.y;', 'float metalnessFactor = max(vRM.y, 0.); if (sK == 1. || sK == 7.) { metalnessFactor = .7; diffuseColor.rgb = vec3(.42, .47, .52); roughnessFactor = .06; }');
     f = put(f, '#include <normal_fragment_maps>', `if (sK > 1.5 && sK < 5.5) { vec3 q0 = dFdx(-vViewPosition), q1 = dFdy(-vViewPosition); vec2 s0 = dFdx(sU), s1 = dFdy(sU); vec3 a1 = cross(q1, normal), a0 = cross(normal, q0), Tt = a1 * s0.x + a0 * s1.x, Bt = a1 * s0.y + a0 * s1.y; float dd = max(dot(Tt, Tt), dot(Bt, Bt)), sc = dd == 0. ? 0. : inversesqrt(dd); vec2 nq = (sf.rg * 2. - 1.) * 1.1; normal = normalize(normal + (Tt * nq.x + Bt * nq.y) * sc * faceDirection); }`);
-    f = put(f, '#include <emissivemap_fragment>', `if (sK == 1.) { float id = fract(sin(floor(vWh.x) * 12.9 + floor(vWh.y) * 7.7) * 4375.5); totalEmissiveRadiance += mix(vec3(1., .50, .17), vec3(1., .74, .42), fract(id * 7.)) * uNight * uNight * 1.9 * step(.35, id) * (.55 + .45 * fract(vO.y * .37)); }
-      if (sK > 5.5) totalEmissiveRadiance += vec3(1., .72, .36) * uNight * 6.;`);
+    f = put(f, '#include <emissivemap_fragment>', `if (sK == 1.) { float id = fract(sin(floor(vWh.x) * 12.9 + floor(vWh.y) * 7.7) * 4375.5); float who = fract(id * 57.3 + floor(uTime / 70. + id * 9.) * .381), tv = step(.90, fract(id * 23.)), lz = fract((vO.y - .6) / 2.7), lamp = .45 + .75 * exp(-pow((lz - .72) * 5., 2.));      // cada cierto rato alguien apaga una luz y otro la enciende
+        vec3 lc = mix(mix(vec3(1., .50, .17), vec3(1., .74, .42), fract(id * 7.)), vec3(.32, .52, 1.) * (.5 + .5 * sin(floor(uTime * 5. + id * 40.) * 2.4)), tv); totalEmissiveRadiance += lc * pow(uNight, 1.3) * 2.1 * step(.32, who) * lamp; }
+      if (sK > 6.5) totalEmissiveRadiance += vec3(1., .62, .27) * (.05 + 1.7 * uNight) * (.55 + .45 * step(.12, fract(vO.x * 1.3))) * smoothstep(.2, 1.6, vO.y);
+      else if (sK > 5.5) totalEmissiveRadiance += vec3(1., .72, .36) * uNight * 6.;`);
     s.vertexShader = v; s.fragmentShader = f;
   };
   m.customProgramCacheKey = () => 'house'; return m;
