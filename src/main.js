@@ -21,6 +21,7 @@ import { Vehicle } from './vehicle.js';
 import { Traffic } from './traffic.js';
 import { CARS } from './cars.js';
 import { Exhaust } from './exhaust.js';
+import { Flare } from './flare.js';
 import { Cockpit } from './cockpit.js';
 import { Audio } from './audio.js';
 import { Input } from './input.js';
@@ -48,7 +49,7 @@ async function boot() {
   await step('Asfaltando las carreteras', .62); const roadGroup = buildRoadMeshes(scene, roads, terrain, A); const signs = buildRoadside(scene, roads, terrain); buildTunnels(scene, roads, A);
   await step('Construyendo el pueblo', .7); const village = buildVillage(scene, roads, terrain);
   await step('Plantando el bosque', .74); Vegetation.prototype.block = (x, z) => blocksView(roads, terrain, x, z) || village.houses.some((h) => Math.abs(h.x - x) < h.R + 3 && Math.abs(h.z - z) < h.R + 3); const veg = new Vegetation(scene, terrain, roads, A, renderer, Q);
-  await step('Sacando el coche del garaje', .82); const car = new Vehicle(ground), models = {}, exhaust = new Exhaust(); let model = null;
+  await step('Sacando el coche del garaje', .82); const car = new Vehicle(ground), models = {}, exhaust = new Exhaust(), flare = new Flare(scene); let model = null;
   await step('Poniendo coches en la carretera', .88); const traffic = new Traffic(scene, roads, terrain, Q.traffic, village.glow, Q.mesh);
   const details = buildDetails(scene, roads, terrain, village, Q.air / 900), lights = new Lights(scene, village.lamps, traffic), air = new Air(scene, Q.air), probe = new Probe(renderer, scene, Q.probe, Q.probeEvery, Q.probeEvery > 2 ? 1500 : 9000);
   const cockpit = new Cockpit(); scene.add(cockpit.group); const head = new THREE.SpotLight(0xf3f1ff, 0, 130, .55, 1, 1.35); scene.add(head, head.target);
@@ -191,7 +192,7 @@ async function boot() {
   function advance(dt) {
     T += dt; G.uTime.value = T; const drive = S.mode === 'drive';
     if (drive) {
-      const c = auto ? pilot() : input.read(dt); const x0 = car.pos.x, z0 = car.pos.z; car.auto = auto || !(S.man && input.byTouch); car.update(dt, c); collisions(); for (const p of exhaust.update(dt, car)) { audio.fire(p); if (!p.brap) flame(p); S.pops = (S.pops || 0) + 1; } S.dist += Math.hypot(car.pos.x - x0, car.pos.z - z0); S.h = car.heading; S.kmh = Math.round(Math.abs(car.speed) * 3.6); S.top = Math.max(S.top, S.kmh); skids();
+      const c = auto ? pilot() : input.read(dt); const x0 = car.pos.x, z0 = car.pos.z; car.auto = auto || !(S.man && input.byTouch); car.update(dt, c); collisions(); const booms = exhaust.update(dt, car); car.flame = exhaust.flame; for (const p of booms) { audio.fire(p); if (!p.brap && !p.dark) flame(p); S.pops = (S.pops || 0) + 1; } S.dist += Math.hypot(car.pos.x - x0, car.pos.z - z0); S.h = car.heading; S.kmh = Math.round(Math.abs(car.speed) * 3.6); S.top = Math.max(S.top, S.kmh); skids();
       if (car.flip > 2.5) respawn(); S.wet = car.pos.y < terrain.lake + .35 && terrain.h(car.pos.x, car.pos.z) < terrain.lake - .1 ? S.wet + dt : 0; if (S.wet) car.v.multiplyScalar(1 - 1.6 * dt); if (S.wet > 1.6) { respawn(); hud.toast('Al agua', 'Has vuelto a la carretera'); }
       const n = roads.nearest(car.pos.x, car.pos.z, 14, hit2); S.road = n ? n.e.name : 'Campo a través';
       for (const v of views) if (!v.found && Math.hypot(v.x - car.pos.x, v.z - car.pos.z) < 14) { v.found = true; found.add(v.name); store.set('views', [...found]); setBeams(); const k = views.filter((q) => q.found).length; hud.toast(v.name, k === views.length ? '¡Has encontrado todos los miradores!' : `Mirador ${k} de ${views.length}, a ${Math.round(v.y + 900).toLocaleString('es-ES')} m`); }
@@ -199,7 +200,7 @@ async function boot() {
     } else if (S.mode === 'menu' || S.mode === 'photo') { S.kmh = 0; car.update(dt, { thr: 0, brk: 0, steer: 0, hand: true }); S.h = car.heading; }
     if (S.mode !== 'pause' && S.mode !== 'map') { v2.set(Math.sin(camera.rotation.y), 0, 0); camera.getWorldDirection(v2); traffic.update(dt, { x: car.pos.x, y: car.pos.y, z: car.pos.z, h: S.h, v: car.v, veh: car }, { x: camera.position.x, z: camera.position.z, fx: v2.x, fz: v2.z }, T); if (car.impact > 1.2 && drive) audio.thump(car.impact); if (drive) audio.road(car, S.cam === 3); if (traffic.horn && drive) audio.honk(Math.hypot(traffic.horn.x - car.pos.x, traffic.horn.z - car.pos.z), .3 + Math.random() * .5); spray(dt); particles(dt); }
     v1.set(0, -car.cg, -car.s.zo).applyQuaternion(car.q).add(car.pos); bodyM.compose(v1, car.q, _one); car.wheels.forEach((w, i) => { const o = wheelsV[i]; o.y = w.y; o.steer = w.steer; o.spin = w.spin; }); model.set(0, bodyM, wheelsV); model.setLight(0, S.lights || S.tun ? 1 : .2, car.brk > .05 || car.hand ? 1 : 0, 0, car.gear < 0 ? 1 : 0); model.flush(); cockpit.group.matrixAutoUpdate = false; cockpit.group.matrix.copy(bodyM); blob.matrixAutoUpdate = false; const w = car.wheels, gy = (w[0].h + w[1].h + w[2].h + w[3].h) / 4; blob.matrix.copy(bodyM).setPosition(v1.x, Math.min(v1.y, gy) + .03, v1.z); blob.material.opacity = .6 * (1 - clamp((v1.y - gy) * 1.2, 0, 1));
-    gloom(dt); cam(dt); weather(dt); surround(); if (cockpit.group.visible) cockpit.update(dt, car, S.kmh, hud.map, S.h);
+    flare.update(dt, bodyM, S.pipes, drive ? exhaust.flame : 0, G.uNight.value, renderer.domElement.height / (2 * Math.tan(camera.fov * Math.PI / 360))); gloom(dt); cam(dt); weather(dt); surround(); if (cockpit.group.visible) cockpit.update(dt, car, S.kmh, hud.map, S.h);
     const beamOn = S.lights || !!S.tun; head.intensity = beamOn ? 3600 * (S.tun ? .05 + .22 * G.uNight.value : Math.max(.2, G.uNight.value)) : 0; head.position.set(0, .25, 2.3).applyQuaternion(car.q).add(car.pos); head.target.position.set(0, -.9, 24).applyQuaternion(car.q).add(car.pos); head.target.updateMatrixWorld();
     sky.update(v1.copy(car.pos).addScaledVector(v2.set(Math.sin(S.h), 0, Math.cos(S.h)), S.mode === 'menu' ? 0 : Q.shadowRange * .45)); terrain.update(camera.position, Q.detail); veg.update(camera.position); beam.visible = S.mode !== 'menu';
     for (const m of roadGroup.children) if (m.userData.far) { const s = m.geometry.boundingSphere || (m.geometry.computeBoundingSphere(), m.geometry.boundingSphere); m.visible = Math.hypot(s.center.x - camera.position.x, s.center.z - camera.position.z) < m.userData.far + s.radius; }
@@ -247,7 +248,7 @@ async function boot() {
   // Todo lo que se prepara justo antes de dibujar: sonda de reflejos, haces de luz y rayos de sol
   function effects() {
     camera.updateMatrixWorld(); const px = renderer.domElement.height; air.update(camera, px); details.size(px / (2 * Math.tan(camera.fov * Math.PI / 360))); lights.update(bodyM, S.lights, cockpit.group.visible); shafts.aim(camera, sunC, sunK * G.uOpen.value); air.o.visible = G.uOpen.value > .4;
-    const mine = model.group ? [model.group] : model.parts; probe.update(car.pos, [...mine, cockpit.group, blob, pts, beam, air.o, ...(water ? [water.o] : []), lights.car, ...veg.near.flat(), ...details.objects, ...(Q.probeEvery > 2 ? traffic.meshes : [])], fresh); fresh = false;
+    const mine = model.group ? [model.group] : model.parts; probe.update(car.pos, [...mine, cockpit.group, blob, pts, beam, flare.o, air.o, ...(water ? [water.o] : []), lights.car, ...veg.near.flat(), ...details.objects, ...(Q.probeEvery > 2 ? traffic.meshes : [])], fresh); fresh = false;
   }
   function frame(now) {
     requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (S.mode !== 'drive') input.menu(clamp(raw, .001, .1)); if (S.mode === 'photo') { if (S.shot) drawView(clamp(raw, .001, .05)); return; } if (S.mode === 'pause' || S.mode === 'map') { hud.t = 1; hud.update(0, S); if (S.mode === 'map') return; if (S.still) return; S.still = true; } else S.still = false; advance(clamp(raw, .001, .05)); effects(); comp.render();
@@ -263,7 +264,7 @@ async function boot() {
     renderer.setRenderTarget(null); warm.dispose(); comp.render(); camInit = true; fresh = true;
   }
   await step('Listo', 1); if (qs.has('auto')) { S.cam = +(qs.get('cam') || 0); show('drive'); }
-  if (qs.has('shot')) window.G3 = { neck, seeView, drawView, leaveView, photo, vmat: village.mat, village, S, details, probe, shafts, bloom, grade, flame, exhaust, audio, car, traffic, renderer, camera, scene, roads, terrain, veg, views, respawn, show, run: (t, dt = 1 / 30) => { for (let i = 0; i < t / dt; i++) advance(dt); }, draw: () => { renderer.info.autoReset = false; renderer.info.reset(); fresh = !S.live; effects(); comp.render(); return renderer.info.render; } }; else requestAnimationFrame((t) => { last = t; frame(t); });
+  if (qs.has('shot')) window.G3 = { neck, flares: flare, seeView, drawView, leaveView, photo, vmat: village.mat, village, S, details, probe, shafts, bloom, grade, flame, exhaust, audio, car, traffic, renderer, camera, scene, roads, terrain, veg, views, respawn, show, run: (t, dt = 1 / 30) => { for (let i = 0; i < t / dt; i++) advance(dt); }, draw: () => { renderer.info.autoReset = false; renderer.info.reset(); fresh = !S.live; effects(); comp.render(); return renderer.info.render; } }; else requestAnimationFrame((t) => { last = t; frame(t); });
   $('loading').classList.add('hidden'); window.ready = true;
 }
 boot().catch((e) => { console.error(e); $('loadmsg').textContent = 'No se ha podido cargar el juego: ' + e.message; });

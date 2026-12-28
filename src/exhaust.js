@@ -5,6 +5,8 @@
 // Con cambio de convertidor (car.s.glide) no hay golpe al subir de marcha: así suena en la grabación del Challenger.
 // Con doble embrague de serie (car.s.down) tampoco: el R8 y el 911 cortan y siguen, y el petardeo queda para soltar gas y reducir.
 // car.s.crackle: 0 sin petardazos (el Challenger no los tiene en su grabación); 1 de serie; más alto, reprogramación con petardeo (antes, más rato y más fuerte).
+// car.s.flare: turbo con mezcla rica (GT-R). Un solo chasquido seco al subir de marcha a fondo; al soltar gas alto de vueltas, estallido, golpes cada 0,2 s
+// y, si iba en una marcha larga, una llamarada que se queda encendida un rato (this.flame, 0..1).
 // Dibujos del petardeo reprogramado: dado el golpe i de n (y dónde cae el distinto, m), si suena alto.
 const DRAW = {
   bajos: () => false, altos: () => true,
@@ -14,13 +16,14 @@ const DRAW = {
 };
 const MOOD = [['bajos', 'bajos', 'bajos', 'unAlto'], ['tandas', 'alterna', 'altosBajos', 'bajosAltos', 'unAlto', 'unBajo'], ['altos', 'altos', 'unBajo', 'altosBajos', 'tandas']];   // pocas, medias y muchas vueltas
 export class Exhaust {
-  constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = 0; this.out = []; this.tuned = true; }
+  constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = 0; this.out = []; this.tuned = true; this.flame = 0; this.fire = null; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
   update(dt, car) {
-    const R = this.rnd, out = this.out; out.length = 0; const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt;
+    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
-      if ((car.s.glide || car.s.down) && car.gear > this.gear); else if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
+      if (car.s.flare && car.gear > this.gear && this.gear > 0) { if (this.tuned && car.thr > .6 && r > .6) this.q.push({ t: .035, size: .55 + .2 * R(), bang: true, dark: true }); }
+      else if ((car.s.glide || car.s.down) && car.gear > this.gear); else if (this.tuned && car.gear > this.gear && this.gear > 0 && car.thr > .33 && r > .38) {
         const size = Math.min(1, .3 + .75 * car.thr * r + .1 * R()), len = .07 + .045 * size; this.q.push({ t: 0, size, bang: true, brap: len });   // solo sonido, sin llamas
       } else if (car.gear > this.gear && this.gear > 0 && car.thr > .55 && r > .55) { this.q.push({ t: .02, size: .65 + .35 * R(), bang: true }); if (R() < .55) this.q.push({ t: .10 + .05 * R(), size: .4 * R() + .2 }); }
       else if (!car.s.real && !car.s.golpe && car.gear < this.gear && car.gear > 0 && thr < .3 && r > .4 && this.heat > .12) for (let i = 0, n = 1 + (R() * 3 | 0); i < n; i++) this.q.push({ t: .06 + i * .07 + R() * .05, size: K > 1 ? (.15 + .85 * R()) * Math.min(1, r * 1.1) : .3 + .4 * R(), bang: K > 1 && R() < .25 });
@@ -29,13 +32,24 @@ export class Exhaust {
     }
     if (this.thr > .45 && thr < .15) this.armed = .35; this.thr += (thr - this.thr) * Math.min(1, dt * 9); if (this.armed > 0) this.armed -= dt;
     if (this.armed > 0 && thr < .15 && r > .42 / K ** .5 && this.heat > .28 / K && this.cool <= 0) {
-      this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
+      this.armed = 0; this.cool = .9; const len = (.35 + 1.5 * r * this.heat) * K; let t = .05 + .07 * R(); if (car.s.flare) this._flare(r, car.gear); else if (K > 1) this._crackle(r, len, t); else { if (R() < .5 * r + .1) this.q.push({ t, size: .8 + .2 * R(), bang: true });
       while (t < len) { const f = 1 - t / len; this.q.push({ t, size: (.25 + .75 * R() ** 1.6) * (.45 + .55 * f) }); if (R() < .3) this.q.push({ t: t + .028 + .02 * R(), size: .3 + .3 * R() }); t += (.035 + .13 * R() ** 1.4) / (.35 + .65 * f); } }
     }
     this.lim = car.cut > 0 ? (this.lim || 0) + dt : Math.max(0, (this.lim || 0) - dt * .5);          // solo si se queda contra el corte, no al rozarlo antes de cambiar
     if (car.cut > 0 && this.lim > .15 && thr > .6 && this.cool < .5) { this.cool = .58 + .06 * R(); this.q.push({ t: 0, size: .5 + .4 * R(), bang: R() < .3 }); }
     if (thr > .35) this.q = this.q.filter((p) => (p.bang && !p.lift) || p.t <= 0);
     for (const p of this.q) if ((p.t -= dt) <= 0) { p.side = R() < .5 ? 1 : -1; out.push(p); } if (out.length) this.q = this.q.filter((p) => p.t > 0); return out;
+  }
+  _flare(r, gear) {
+    const R = this.rnd, c = (x) => Math.max(0, Math.min(1, x)), P = c((r - .5) / .4) * ([0, .3, .42, .8][gear] ?? 1) * c(this.heat * 1.25), len = .35 + 1.9 * P;
+    this.q.push({ t: .05, size: .6 + .4 * P, bang: true, lift: true }); if (P > .5) this.q.push({ t: .10 + .03 * R(), size: .7 * P, bang: true, lift: true });
+    for (let t = .19 + .05 * R(); t < len; t += .16 + .08 * R()) { const f = 1 - .6 * t / len; this.q.push({ t, size: (.55 + .45 * R()) * f * (.6 + .4 * P), bang: R() < .5 * P * f, lift: true }); for (let i = R() * 2.6 | 0; i > 0; i--) this.q.push({ t: t + .03 + .13 * R(), size: (.12 + .25 * R()) * f, lift: true }); }
+    if (P > .45) this.fire = { t: -.1, len: .45 + 1.7 * P, k: .45 + .55 * P };
+  }
+  // La llama que se queda: prende tras el primer estallido, aguanta y se va encogiendo; al volver a dar gas se apaga
+  _burn(dt, car) {
+    const f = this.fire; let to = 0; if (f) { f.t += dt; if (f.t > f.len || (car.thrIn ?? car.thr) > .35 || !car.s.flare) this.fire = null; else if (f.t > 0) to = f.k * Math.min(1, (1 - f.t / f.len) * 2.2); }
+    this.flame += (to - this.flame) * (1 - Math.exp(-dt * (to > this.flame ? 22 : 12))); if (this.flame < .004) this.flame = 0;
   }
   // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.
   _crackle(r, len, t) {

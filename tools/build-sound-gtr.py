@@ -1,9 +1,11 @@
 """Banco de sonido del Nissan GT-R, de dos GT-R Nismo GT3 de carreras pasando por delante de la grada.
 
-Uso: python3 tools/build-sound-gtr.py <carpeta con 556039.mp3 de Freesound>  (Walking.With.Microphones, CC0: "Moscow Raceway GT Race sounds")
+Uso: python3 tools/build-sound-gtr.py <carpeta con 556039.mp3, 478756.mp3 y 797835.mp3 de Freesound>  (Walking.With.Microphones, CC0: "Moscow Raceway GT Race sounds")
 El autor da la lista de coches por orden: los números 14 y 15 son los GT-R, segundos 29 a 36. Se sigue el tono de cada uno (con su efecto Doppler) y
 se aplana, y se quita lo que no gira con el motor: otros coches, viento, público. Real entre 4600 y 6900 rpm; por debajo, y para el ralentí y al
-soltar gas, son esos mismos trozos bajados de vueltas y tapados, porque la grabación no trae otra cosa. Sin petardazos.
+soltar gas, son esos mismos trozos bajados de vueltas y tapados, porque la grabación no trae otra cosa.
+Petardazos: no son de un GT-R. Los chasquidos salen de un coche turbo con antilag (797835, modusmogulus, CC0) y los estallidos, de un deportivo que
+echaba llamas por el escape (478756, richwise, CC0). El ritmo está copiado del antilag: un golpe cada 0,2 s y chasquidos sueltos entre medias.
 Salida: assets/snd/gtr.wav y assets/snd/gtr.json
 """
 import soundbank
@@ -37,4 +39,9 @@ for r in R: put('on', R[r], r)
 for r, r0 in ((1500, 5400), (2300, 4850), (3200, 5900), (4300, 5400), (5400, 5900), (6600, 6400)): put('off', baja(r0, r), r, lp=2600)
 for r, r0 in ((1100, 4850), (1800, 5400), (2700, 4850), (3800, 5400)): put('exh', baja(r0, r), r, lp=3200)
 put('idle', baja(4850, 760), 760, lp=2200)
+def golpe(i, t, d, hp, a=.004):
+    x = load(i + 'M', t - .12, t + d + .05, hp); k = int(.12 * SR); w = int(.03 * SR); n = k - w + int(np.argmax(abs(x[k - w:k + w]))); return cut(x, max(0, n - int(a * SR)), d)
+for t, d in ((1.23, .09), (1.42, .08), (1.58, .12), (1.78, .12), (1.98, .12), (2.18, .10), (5.29, .12), (6.74, .12), (6.91, .09), (7.11, .12), (7.30, .09), (7.51, .11), (7.71, .10)): _put('pop', golpe('797835', t, d, 110), peak=.9)
+for t, d in ((6.55, .11), (6.67, .15), (11.36, .16)): _put('bang', golpe('478756', t, d, 120), peak=.95)
+_put('bang', golpe('478756', 6.67, .45, 50, .012), peak=.95)      # cuerpo grave de los fuertes
 save('gtr')
