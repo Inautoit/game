@@ -90,4 +90,4 @@ Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin
 `snd/supra.*` lo genera `tools/build-sound-supra.py` con [Import car revs on Chassis Dyno with Turbo](https://freesound.org/people/editboy23/sounds/496171/) de editboy23 (CC0): un Supra turbo en banco de potencia. El ralentí se saca del tramo de 2200 rpm.
 
 `gtr.glb` y `gtr_atlas.jpg` los genera `tools/build-gtr.py` a partir de un Nissan GT-R R35 aportado por el dueño del proyecto. **Autor y licencia por confirmar antes de abrir el juego a todo el mundo.**
-`snd/gtr.*` lo genera `tools/build-sound-gtr.py` con las grabaciones 754775 y 754776 de EvanBoyerman en Freesound (CC BY 4.0). **No son de un GT-R**, sino de otro V6 de 3,2 litros; por encima de 5150 rpm se extiende por síntesis.
+`snd/gtr.*` lo genera `tools/build-sound-gtr.py` con [Moscow Raceway GT Race sounds](https://freesound.org/people/Walking.With.Microphones/sounds/556039/) de Walking.With.Microphones (CC0): dos GT-R Nismo GT3 de carreras (coches 14 y 15 de su lista). Real de unas 4600 a 6900 rpm; el ralentí, las bajas vueltas y el sonido al soltar gas son esos mismos trozos bajados de tono.
