@@ -91,3 +91,5 @@ Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin
 
 `gtr.glb` y `gtr_atlas.jpg` los genera `tools/build-gtr.py` a partir de un Nissan GT-R R35 aportado por el dueño del proyecto. **Autor y licencia por confirmar antes de abrir el juego a todo el mundo.**
 `snd/gtr.*` lo genera `tools/build-sound-gtr.py` con [Moscow Raceway GT Race sounds](https://freesound.org/people/Walking.With.Microphones/sounds/556039/) de Walking.With.Microphones (CC0): dos GT-R Nismo GT3 de carreras (coches 14 y 15 de su lista). Real de unas 4600 a 6900 rpm; el ralentí, las bajas vueltas y el sonido al soltar gas son esos mismos trozos bajados de tono.
+
+Reducciones: `tools/build-sound-down.py` añade a los bancos del M4, el R8 y el Golf golpes de gas reales al bajar de marcha (clave `down`): 415275 (el mismo BMW M3 del resto del banco del M4), 429099 (R8 en Zolder) y 268622 (Golf R en Kyalami). Los agudos del R8 y del Golf son esas mismas, subidas de vueltas. El petardeo de detrás sale de las grabaciones que ya usaba cada coche. Hay que ejecutarlo después de `build-sound-<coche>.py`.

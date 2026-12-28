@@ -2,6 +2,7 @@ import { clamp } from './util.js';
 
 // Teclado, mando y táctil reunidos en un único estado analógico.
 const KEYS = { ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down', ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right', Space: 'hand' };
+const TIRON = 26;      // píxeles que hay que deslizar el dedo para cambiar de marcha
 const PRESS = { KeyC: 'camera', KeyR: 'reset', KeyM: 'map', Escape: 'pause', KeyP: 'pause', KeyH: 'horn', KeyL: 'lights', KeyN: 'mute', KeyT: 'time', KeyV: 'view' };
 
 export class Input {
@@ -21,8 +22,19 @@ export class Input {
     const end = (e) => { if (e.pointerId === id) id = null; }; canvas.addEventListener('pointerup', end); canvas.addEventListener('pointercancel', end); this.dragging = () => id !== null;
     const pad = document.getElementById('steer'), knob = document.getElementById('knob'); this.pad0 = pad; this.knob = knob; this.sens = .5; let sid = null; const mv = (e) => { const r = pad.getBoundingClientRect(), v = clamp((e.clientX - r.left - r.width / 2) / (r.width * .38), -1, 1); this.t.steer = -Math.sign(v) * Math.abs(v) ** 1.4; knob.style.transform = `translateX(${v * r.width * .34}px)`; };
     pad.addEventListener('pointerdown', (e) => { if (this.tilting) return; sid = e.pointerId; pad.setPointerCapture(sid); mv(e); }); pad.addEventListener('pointermove', (e) => { if (e.pointerId === sid) mv(e); }); const up = (e) => { if (e.pointerId === sid) { sid = null; this.t.steer = 0; knob.style.transform = ''; } }; pad.addEventListener('pointerup', up); pad.addEventListener('pointercancel', up);
-    for (const [n, k, on, off] of [['gas', 'thr', 1, 0], ['brake', 'brk', 1, 0], ['hbrake', 'hand', true, false]]) { const b = document.getElementById(n), s = (v) => (e) => { e.preventDefault(); this.t[k] = v; b.classList.toggle('on', !!v); }; b.addEventListener('pointerdown', s(on)); for (const q of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(q, s(off)); }
+    for (const [n, k, on, off] of [['gas', 'thr', 1, 0], ['brake', 'brk', 1, 0], ['hbrake', 'hand', true, false]]) { const b = document.getElementById(n), s = (v) => (e) => { e.preventDefault(); this.t[k] = v; b.classList.toggle('on', !!v); }; b.addEventListener('pointerdown', s(on)); for (const q of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(q, s(off)); b.addEventListener('pointerdown', () => { this.byTouch = true; }); if (n === 'gas') this._lever(b); }
+    const dn = document.getElementById('gdown'); dn.addEventListener('pointerdown', (e) => { e.preventDefault(); this.byTouch = true; dn.classList.add('on'); this.fire('geardown'); }); for (const q of ['pointerup', 'pointercancel', 'pointerleave']) dn.addEventListener(q, () => dn.classList.remove('on'));
     addEventListener('contextmenu', (e) => { if (this.live) e.preventDefault(); });
+  }
+  // Con el gas pisado, deslizar hacia arriba sube marcha. Para la siguiente basta con volver un poco y deslizar otra vez; bajar el dedo no hace nada.
+  _lever(b) {
+    let id = null, y0 = 0, lo = 0, hi = 0, armed = true;
+    b.addEventListener('pointerdown', (e) => { if (!this.lever) return; id = e.pointerId; b.setPointerCapture(id); y0 = e.clientY; lo = hi = 0; armed = true; });
+    b.addEventListener('pointermove', (e) => {
+      if (e.pointerId !== id) return; const d = y0 - e.clientY; b.style.transform = `translateY(${-clamp(d * .45, 0, 14)}px)`;
+      if (armed) { lo = Math.min(lo, d); if (d - lo >= TIRON) { armed = false; hi = d; this.fire('gearup'); } } else { hi = Math.max(hi, d); if (hi - d > 14) { armed = true; lo = d; } }
+    });
+    const end = (e) => { if (e.pointerId === id) { id = null; b.style.transform = ''; } }; b.addEventListener('pointerup', end); b.addEventListener('pointercancel', end);
   }
   // Girar inclinando el aparato. up: hacia arriba visto desde el aparato; se mide cuánto baja un lado de la pantalla, da igual si va de pie o casi tumbado.
   get canTilt() { return this.touch && 'DeviceOrientationEvent' in window; }
@@ -59,8 +71,8 @@ export class Input {
   }
   read(dt) {
     const k = this.k, t = this.t, o = this.out ||= {}; let st = (k.left ? 1 : 0) - (k.right ? 1 : 0), thr = k.up ? 1 : 0, brk = k.down ? 1 : 0, hand = !!k.hand, analog = false;
-    if (this.tilting) { if (this.lv) { st = this.lv; analog = true; } } else if (t.steer) { st = t.steer; analog = true; } thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hand = hand || t.hand;
-    const g = this.pad(); if (g) { this.gpPrev[0] = (g.buttons[0]?.value || 0) > .5; const x = g.axes[0] || 0; if (Math.abs(x) > .1) { st = -Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; analog = true; } const b = (i) => g.buttons[i]?.value || 0; thr = Math.max(thr, b(7)); brk = Math.max(brk, b(6)); hand = hand || b(0) > .5; const map = { 3: 'camera', 1: 'horn', 9: 'pause', 8: 'map', 2: 'reset', 12: 'lights', 13: 'view' }; for (const i in map) { const d = b(i) > .5; if (d && !this.gpPrev[i]) this.fire(map[i]); this.gpPrev[i] = d; } const rx = g.axes[2] || 0, ry = g.axes[3] || 0; if (Math.hypot(rx, ry) > .2) { this.look.x = -rx * 2.4; this.look.y = ry * .5; this.look.idle = 0; } }
+    if (k.up || k.down) this.byTouch = false; if (this.tilting) { if (this.lv) { st = this.lv; analog = true; } } else if (t.steer) { st = t.steer; analog = true; } thr = Math.max(thr, t.thr); brk = Math.max(brk, t.brk); hand = hand || t.hand;
+    const g = this.pad(); if (g) { this.gpPrev[0] = (g.buttons[0]?.value || 0) > .5; const x = g.axes[0] || 0; if (Math.abs(x) > .1) { st = -Math.sign(x) * ((Math.abs(x) - .1) / .9) ** 1.5; analog = true; } const b = (i) => g.buttons[i]?.value || 0; if (b(7) > .1 || b(6) > .1) this.byTouch = false; thr = Math.max(thr, b(7)); brk = Math.max(brk, b(6)); hand = hand || b(0) > .5; const map = { 3: 'camera', 1: 'horn', 9: 'pause', 8: 'map', 2: 'reset', 12: 'lights', 13: 'view' }; for (const i in map) { const d = b(i) > .5; if (d && !this.gpPrev[i]) this.fire(map[i]); this.gpPrev[i] = d; } const rx = g.axes[2] || 0, ry = g.axes[3] || 0; if (Math.hypot(rx, ry) > .2) { this.look.x = -rx * 2.4; this.look.y = ry * .5; this.look.idle = 0; } }
     this.look.idle += dt; if (this.look.idle > 1.6 && !this.dragging()) { const q = Math.exp(-dt * 3.5); this.look.x *= q; this.look.y *= q; }
     o.steer = st; o.thr = thr; o.brk = brk; o.hand = hand; o.analog = analog; return o;
   }

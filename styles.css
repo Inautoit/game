@@ -99,3 +99,9 @@ label[hidden] { display: none !important; }
 #pback { position: absolute; right: 20px; top: 18px; background: rgba(12, 17, 21, .55); min-height: 44px; padding: 0 16px; border-radius: 6px; font-weight: 500; pointer-events: auto; transition: opacity .4s; } #photo.idle #pback { opacity: 0; }
 [data-mode=photo] #game { cursor: grab; }
 @media (max-width: 900px) { #seeview { bottom: 150px; } }
+
+/* cambio manual: flecha en el gas, botón de bajar junto al freno, gas en rojo cuando toca subir */
+#gdown { display: none; font: 600 16px/1.05 var(--d); border-radius: 12px; right: 106px; bottom: 120px; width: 78px; height: 72px; } .man #gdown { display: block; } .tilt #gdown { bottom: 22px; height: 118px; }
+.man #gas { transition: transform .08s; } .man #gas::before { content: '▲'; display: block; font-size: 20px; line-height: 1; margin-bottom: 14px; }
+.sube #touch #gas { border-color: #ff3b43; background: rgba(224, 40, 48, .55); } .nogear #gear { color: #ff3b43; }
+@media (max-width: 520px) { .tilt #gdown { bottom: 60px; height: 80px; } }

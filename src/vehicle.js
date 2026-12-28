@@ -59,11 +59,22 @@ export class Vehicle {
     // cambio automático
     this.shift = Math.max(0, this.shift - dt); this.blip = Math.max(0, (this.blip || 0) - dt); if (this.s.down && brk > .4) this.sport = Math.max(this.sport || 0, 1.8); this.hold = Math.max(0, (this.hold || 0) - dt);
     if (thr > .5) this.sport = 2.6; else if (thr < .15) this.sport = Math.max(0, (this.sport || 0) - dt);           // tras ir a fondo aguanta la marcha en retención
+    if (!this.auto && this.gear > 0) {
+      if (this.pend && (this.pendT -= dt) <= 0) this.pend = 0;
+      if (!this.shift) { if (this.pend) { const d = this.pend; this.pend = 0; this.sel(d); } else if (this.gear > 1 && this._road() * this.s.gears[this.gear - 1] < 1000) this._to(this.gear - 1); }      // casi parado baja sola, para no calarse
+    }
     if (this.auto && this.gear > 0 && !this.shift && this.wheels[2].on) {
       const S = this.s, GEARS = S.gears, up = lerp(2500, S.up, clamp(this.thr * 1.1, 0, 1)), g = this.gear, road = av / this.R * S.final * 9.549;
       if (g < GEARS.length && road * GEARS[g - 1] > (thr < .15 && this.sport > 0 ? S.up : up) && !this.hold && Math.abs(beta) < .2) { this.gear++; this.from = this.rpm; this.shift = this.shLen = S.shiftT; this.hold = .6; }
-      else if (g > 1 && road * GEARS[g - 2] < lerp(2100, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7)) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if (S.down) this.blip = .17; }
+      else if (g > 1 && road * GEARS[g - 2] < lerp(2100, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7)) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if (S.down || S.real) this.blip = .17; }
     }
+  }
+  _road() { return Math.abs(this.speed) / this.R * this.s.final * 9.549; }
+  _to(g) { const S = this.s, dn = g < this.gear; this.gear = g; this.from = this.rpm; this.shift = this.shLen = !dn ? S.shiftT : S.glide ? .24 : S.down ? .1 : .14; this.hold = .6; if (dn && (S.down || S.real)) this.blip = .17; }
+  // Cambio manual, d: 1 sube, -1 baja. Devuelve false si el motor se pasaría de vueltas o se ahogaría
+  sel(d) {
+    const S = this.s, g = this.gear + d; if (this.auto || this.gear < 1 || g < 1 || g > S.gears.length) return false; if (this.shift) { this.pend = d; this.pendT = .4; return true; }
+    const r = this._road() * S.gears[g - 1]; if (d < 0 ? r > S.red + 50 : r < 1200) return false; this._to(g); return true;
   }
   _contacts() {
     const _ = this._, e = .45;
