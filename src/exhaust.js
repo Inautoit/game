@@ -19,7 +19,7 @@ export class Exhaust {
   constructor(rnd = Math.random) { this.rnd = rnd; this.heat = 0; this.q = []; this.gear = 1; this.thr = 0; this.cool = this.rest = 0; this.out = []; this.tuned = true; this.flame = 0; this.fire = null; }
   // Devuelve los petardazos de este instante: [{size 0..1, bang, side}]
   update(dt, car) {
-    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.q.length = 0; this.gear = car.gear; return out; } this.cool -= dt; this.rest -= dt;
+    const R = this.rnd, out = this.out; out.length = 0; this._burn(dt, car); const thr = car.thrIn ?? car.thr, r = car.rpm / car.s.red, K = car.s.crackle ?? 1; if (!K) { this.gear = car.gear; return car.s.corte ? this._limit(dt, car, thr) : out; } this.cool -= dt; this.rest -= dt;
     this.heat += (Math.min(1, car.thr * r * 1.25) - this.heat) * (1 - Math.exp(-dt / (car.thr > .3 ? .7 : 1.6)));
     if (car.gear !== this.gear) {
       if (this.calm > 0 && car.gear < this.gear);      // con la llama encendida o recién apagada, reducir no petardea
@@ -58,6 +58,12 @@ export class Exhaust {
     const f = this.fire; let to = 0; if (f) { f.t += dt; if (f.t > f.len || (car.thrIn ?? car.thr) > .35 || !car.s.flare) this.fire = null; else if (f.t > 0) to = f.k * Math.min(1, (1 - f.t / f.len) * 3.5); }
     this.calm = this.fire ? 1.6 : Math.max(0, (this.calm || 0) - dt);
     this.flame += (to - this.flame) * (1 - Math.exp(-dt * (to > this.flame ? 22 : 12))); if (this.flame < .004) this.flame = 0;
+  }
+  // Contra el corte (car.s.corte): estallidos irregulares, uno cada 0,1-0,35 s, mientras el motor sigue empujando. Ritmo medido en un vídeo de un Supra.
+  _limit(dt, car, thr) {
+    const R = this.rnd, out = this.out; if (!this.at && car.atLim > 0) this.cool = .02; this.at = car.atLim > 0; this.cool -= dt;
+    if (this.at && !car.shift && thr > .6 && this.cool <= 0) { const bang = R() < .6; this.cool = .09 + .2 * R() ** 1.5; out.push({ t: 0, amp: 1.35, size: bang ? .7 + .3 * R() : .55 + .3 * R(), bang, dark: R() < .35, side: R() < .5 ? 1 : -1 }); }
+    return out;
   }
   // Petardeo al soltar gas: las vueltas deciden el carácter y el azar, el dibujo. Evita repetir el último.
   _crackle(r, len, t) {

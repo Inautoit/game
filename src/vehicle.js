@@ -67,7 +67,9 @@ export class Vehicle {
     }
     if (this.auto && this.gear > 0 && !this.shift && this.wheels[2].on) {
       const S = this.s, GEARS = S.gears, up = lerp(2500, S.up, clamp(this.thr * 1.1, 0, 1)), g = this.gear, road = av / this.R * S.final * 9.549;
-      if (g < GEARS.length && road * GEARS[g - 1] > (thr < .15 && this.sport > 0 ? S.up : up) && !this.hold && Math.abs(beta) < .2) { this.gear++; this.from = this.rpm; this.shift = this.shLen = S.shiftT; this.hold = .6; }
+      // S.corte: a fondo en las primeras marchas no cambia al llegar: se queda un instante contra el corte y entonces sube
+      const wait = g <= S.corte && thr > .85 && !this.hand && road * GEARS[g - 1] > S.up * .97; if (wait) { this.limT = (this.limT || 0) + dt * (this.atLim > 0 ? 1 : .35); if (!this.limGo) this.limGo = .42 + .2 * Math.random(); } else this.limT = this.limGo = 0;
+      if (!(wait && this.limT < this.limGo) && g < GEARS.length && road * GEARS[g - 1] > (thr < .15 && this.sport > 0 ? S.up : up) && !this.hold && Math.abs(beta) < .2) { this.gear++; this.from = this.rpm; this.shift = this.shLen = S.shiftT; this.hold = .6; this.limT = this.limGo = 0; }
       else if (g > 1 && road * GEARS[g - 2] < (g === 2 && !S.down && this.thr < .5 ? lerp(1300, 2300, brk) : lerp(g === 2 ? 1300 : 1650, S.down ? g === 2 ? 4800 : S.down : 5200, Math.max(this.thr, S.down ? Math.min(1, brk * 1.6) : brk * .7))) && !this.hold) { this.gear--; this.from = this.rpm; this.shift = this.shLen = S.glide ? .24 : S.down ? .1 : .14; this.hold = S.down ? .24 : .35; if ((S.down || S.real || S.golpe) && road * GEARS[this.gear - 1] > 2700) this.blip = .17; }
     }
   }
@@ -94,7 +96,9 @@ export class Vehicle {
     const launch = this.thr > .05 ? 1300 + (this.gear === 1 ? S.lc : 1700) * this.thr : IDLE, tr = clamp(Math.max(wr, launch), IDLE, S.red + 400); const gl = this.shift ? 1 - this.shift / this.shLen : 1; if ((S.glide || this.blip > 0) && gl < 1) this.rpm = lerp(this.from, tr * (S.glide ? 1 : 1.03), gl * gl * (3 - 2 * gl)); else this.rpm += (tr - this.rpm) * Math.min(1, h * (this.shift ? 10 : 22));
     // Turbo (S.turbo): la presión tarda en llegar, menos cuanto más arriba, y se pierde al soltar o cambiar. Sin soplar empuja menos.
     if (S.turbo) { const b = this.boost || 0, to = (this.shift || this.gear < 1 ? 0 : this.thr) * clamp((this.rpm - 1500) / 2400, 0, 1), up = clamp((this.rpm - 2000) / 3500, 0, 1); this.boost = b + (to - b) * (1 - Math.exp(-h / (to > b ? lerp(1.1, .4, up) : lerp(.65, .27, b)))); }
-    let te = (this.shift ? S.glide || 0 : 1) * torqueAt(S.torque, this.rpm) * this.thr * (S.turbo ? 1 - S.turbo * (1 - Math.min(1, (this.boost || 0) * 1.15)) : 1); if (wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
+    // Corte de inyección con S.corte: corta y devuelve unas nueve veces por segundo y la aguja rebota; sin él, corta y ya
+    let bite = false; if (S.corte) { this.atLim = Math.max(0, (this.atLim || 0) - h); this.cutT = Math.max(0, (this.cutT || 0) - h); if (wr > S.red && !this.shift && this.thr > .3 && !this.cutT) { this.cutT = .11; this.atLim = .2; } bite = this.cutT > .055; if (bite) { this.rpm -= (this.rpm - wr + 420) * Math.min(1, h * 26); this.cut = .06; } }
+    let te = (this.shift ? S.glide || 0 : 1) * torqueAt(S.torque, this.rpm) * this.thr * (S.turbo ? 1 - S.turbo * (1 - Math.min(1, (this.boost || 0) * 1.15)) : 1); if (bite || wr > S.red + 100) { te = 0; this.cut = .06; } if (this.thr < .04 && wr > IDLE + 200) te = -32 - wr * .007;
     const spin = Math.max(W[2].slip, W[3].slip, S.front ? W[0].slip : 0, S.front ? W[1].slip : 0); this.tcs = false; if (this.assist && this.thr > .1 && spin > S.tc && !this.hand) { te *= clamp(1 - (spin - S.tc) * S.tcK, .10, 1); this.tcs = true; }
     if (sp > S.vmax) te = Math.min(te, 0);
     const axle = te * ratio * S.eff; this.load = te;

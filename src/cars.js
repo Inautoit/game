@@ -41,10 +41,10 @@ export const CARS = {
       torque: [[0, 150], [1000, 280], [2000, 450], [3000, 600], [3600, 652], [5600, 652], [6400, 640], [6800, 615], [7100, 560], [7300, 0]] },
   },
   supra: {
-    name: 'Toyota Supra', sub: 'Supra MK4: 2JZ-GTE 3.0 biturbo de seis en línea, 330 CV, propulsión trasera y cambio manual', glb: 'supra.glb', snd: 'supra', vol: .97, color: '#d2450a', eye: [-.35, 1.06, -.17], pipes: [.55, .55, .27, -2.2],
+    name: 'Toyota Supra', sub: 'Supra MK4: 2JZ-GTE 3.0 biturbo de seis en línea, 330 CV, propulsión trasera y cambio manual', glb: 'supra.glb', snd: 'supra', pops: 2.6, vol: .97, color: '#d2450a', eye: [-.35, 1.06, -.17], pipes: [.55, .55, .27, -2.2],
     screens: [[-.35, .827, .445, -.2, 0, .21, .085], [.06, .80, .43, -.45, .25, .17, .1]],
     colors: [['#d2450a', 'Naranja'], ['#b20f12', 'Rojo Renaissance'], ['#eceeee', 'Blanco Super White'], ['#0a0b0d', 'Negro'], ['#9ba0a4', 'Plata Alpine'], ['#123a8c', 'Azul Royal Sapphire'], ['#e0b40c', 'Amarillo Solar'], ['#3c4146', 'Gris Quicksilver']],
-    phys: { crackle: 0, turbo: .3, m: 1570, I: [2350, 2550, 580], R: .3375, zf: 1.2888, zr: -1.2888, xw: .7646, zo: .06, gears: [3.827, 2.36, 1.685, 1.312, 1, .793], final: 3.266, rev: -3.28, idle: 700, red: 6900, up: 6700, front: 0, eff: .9, shiftT: .26, drag: .4, tc: .13, tcK: 3, grip: 1.06, gx: 1.6, vmax: 79, brake: [3400, 1900],
+    phys: { crackle: 0, turbo: .3, corte: 2, m: 1570, I: [2350, 2550, 580], R: .3375, zf: 1.2888, zr: -1.2888, xw: .7646, zo: .06, gears: [3.827, 2.36, 1.685, 1.312, 1, .793], final: 3.266, rev: -3.28, idle: 700, red: 6900, up: 6700, front: 0, eff: .9, shiftT: .26, drag: .4, tc: .13, tcK: 3, grip: 1.06, gx: 1.6, vmax: 79, brake: [3400, 1900],
       torque: [[0, 130], [1000, 220], [2000, 330], [3000, 400], [3600, 441], [4800, 441], [5600, 414], [6400, 350], [6900, 310], [7200, 0]] },
   },
 };

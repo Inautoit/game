@@ -1,8 +1,9 @@
 """Banco de sonido del Toyota Supra, de una grabación real de un Supra turbo en un banco de potencia.
 
-Uso: python3 tools/build-sound-supra.py <carpeta con 496171.mp3 de Freesound>  (editboy23, CC0)
+Uso: python3 tools/build-sound-supra.py <carpeta con 496171.mp3 de Freesound>  (editboy23, CC0), 478756.mp3, 797835.mp3 y 659544.mp3
 Tres acelerones de 2200 a 4400 rpm, una tirada larga a fondo de 3600 a más de 8000 y la caída al soltar gas. Seis en línea: 3 explosiones
-por vuelta. Sin petardazos: en la grabación no los hay. El soplido de la descarga del turbo (bov) también sale de ella.
+por vuelta. En la grabación no hay petardazos: los que da
+contra el corte son de un coche turbo con antilag (797835, modusmogulus, CC0) y de un deportivo (478756, richwise, CC0). El soplido de la descarga del turbo (bov) también sale de ella.
 Salida: assets/snd/supra.wav y assets/snd/supra.json
 """
 from soundbank import *
@@ -46,4 +47,17 @@ e = np.sqrt(uniform_filter1d(abs(z) ** 2, int(.25 * SR))); z = (z / e)[int(.05 *
 n6 = round(6000 * n / SR); y = (y * np.exp(2j * np.pi * n6 * np.arange(n) / n)).real; info['turbo'] = []; _put('turbo', np.interp(np.arange(round(n * OUT / SR)) * SR / OUT, np.arange(n), y), 6000, .2)
 # Soplido de la descarga: el aire de la misma grabación justo después de soltar, cuando el silbido ya ha caído
 T = load(G, 25.8, 27.2, 60); T = sosfiltfilt(butter(4, 900, 'hp', fs=SR, output='sos'), T); T = T / np.sqrt(uniform_filter1d(T * T, int(.2 * SR)) + 1e-9); n = int(1.1 * SR); T = T[:n]; s = np.arange(n) / SR; T *= np.minimum(1, s / .015) * np.exp(-s * 3.2) * np.minimum(1, (1.1 - s) / .2); info['bov'] = []; _put('bov', np.interp(np.arange(0, n, SR / OUT), np.arange(n), T), peak=.9)
+def golpe(i, t, d, hp, a=.004):
+    x = load(i, t - .12, t + d + .05, hp); k = int(.12 * SR); w = int(.03 * SR); n = k - w + int(np.argmax(abs(x[k - w:k + w]))); return cut(x, max(0, n - int(a * SR)), d)
+for t, d in ((1.58, .12), (1.78, .12), (1.98, .12), (5.29, .12), (6.74, .12), (7.11, .12), (7.51, .11)): _put('pop', golpe('797835', t, d, 110), peak=.9)
+for t, d in ((6.55, .11), (6.67, .15), (11.36, .16)): _put('bang', golpe('478756', t, d, 120), peak=.95)
+_put('bang', golpe('478756', 6.67, .45, 50, .012), peak=.95)
+# Stu-tu-tu: el aire que rebota contra el turbo al cerrar gas. Siete golpes seguidos, uno cada 0,05 s, de otro coche (659544, EwanPenman11, CC0); entre golpe y golpe se baja el ruido del coche que pasa
+def aleteo(a, b):
+    x = load('659544', a - .1, b + .1, 1900); e = np.sqrt(uniform_filter1d(x * x, int(.009 * SR))); k = e / (uniform_filter1d(e, int(.055 * SR)) + 1e-9); x = (x * np.clip((k - .62) / .7, .04, 1) / (uniform_filter1d(e, int(.12 * SR)) + 1e-9) ** .6)[int(.1 * SR):int((b - a + .1) * SR)]
+    s = np.arange(len(x)) / SR; D = s[-1]; x = x * np.minimum(1, s / .004) * np.minimum(1, (D - s) / .04) * np.exp(-s * 1.2)
+    x = np.interp(np.arange(0, len(x), .72 * SR / OUT), np.arange(len(x)), x); f = np.maximum(np.fft.rfftfreq(len(x), 1 / OUT), 1)      # más grave y con cuerpo entre 2 y 4 kHz: el micrófono estaba lejos y solo quedaba el siseo
+    return np.fft.irfft(np.fft.rfft(x) * 10 ** (10 / 20 * np.exp(-np.log(f / 2900) ** 2 / .5)) / (1 + (f / 7500) ** 4), len(x))
+info['stu'] = []
+for a, b in ((.922, 1.29), (.972, 1.29), (.922, 1.18)): _put('stu', aleteo(a, b), peak=.95)
 save('supra')
