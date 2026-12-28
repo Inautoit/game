@@ -95,3 +95,5 @@ Se han recortado, afinado y mezclado. «BMW» y «M4» son marcas de BMW AG, sin
 Reducciones: `tools/build-sound-down.py` añade a los bancos del R8 y del Golf golpes de gas reales al bajar de marcha (clave `down`): 429099 (R8 en Zolder) y 268622 (Golf R en Kyalami). Los agudos del R8 y del Golf son esas mismas, subidas de vueltas. El petardeo de detrás sale de las grabaciones que ya usaba cada coche. Hay que ejecutarlo después de `build-sound-<coche>.py`.
 
 `snd/mundo.*` lo genera `tools/build-sound-mundo.py` con grabaciones reales de Freesound, todas CC0: sirena de un [coche de policía que se acerca](https://freesound.org/s/744777/) de Halbwachs, [terraza de bar llena en Barcelona](https://freesound.org/s/830808/) de JORDI77RS, [reloj de campanario de pueblo](https://freesound.org/s/560741/) de Cinetony y [obturador de cámara](https://freesound.org/s/520684/) de Tonik1105.
+
+`snd/voz.*` es la voz del agente del control, **generada por ordenador** con `tools/build-voz.py`: [Piper](https://github.com/OHF-Voice/piper1-gpl), voz `es_ES davefx` (español de España, datos CC0).

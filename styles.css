@@ -117,3 +117,12 @@ label[hidden] { display: none !important; }
 @media (max-width: 900px) { #chase { top: 66px; width: 210px; } .touch #agent { top: 30%; font-size: 21px; } }
 @media (max-width: 520px) { .touch #limit { top: 190px; right: 124px; } #chase { top: 128px; } #agent { top: 38%; width: 88vw; } }
 #chase:not([hidden]) ~ #toast { top: 112px; } @media (max-width: 900px) { #chase:not([hidden]) ~ #toast { top: 160px; } }
+
+/* cinemática del control */
+[data-mode=cine] #cine { display: block; inset: 0; pointer-events: none; } #cine::before, #cine::after { content: ''; position: absolute; left: 0; right: 0; height: 9vh; background: #000; } #cine::before { top: 0; } #cine::after { bottom: 0; }
+[data-mode=cine] #toast { display: none; }
+#csub { position: absolute; left: 50%; bottom: 12vh; transform: translateX(-50%); width: max-content; max-width: 88vw; text-align: center; font: 600 clamp(20px, 2.6vw, 28px)/1.25 var(--d); text-shadow: 0 1px 3px #000, 0 0 10px rgba(0, 0, 0, .8); } #csub[hidden] { display: none; }
+#cpick { position: absolute; left: 0; right: 0; bottom: 12vh; display: flex; gap: 14px; justify-content: center; flex-wrap: wrap; padding: 0 16px; pointer-events: auto; } #cpick[hidden] { display: none; } #cpick:not([hidden]) { bottom: 11vh; } #cine:has(#cpick:not([hidden])) #csub { bottom: calc(11vh + 78px); }
+#cgive { background: #1f8a4c; } #cgive:hover { background: #25a159; }
+#cskip { position: absolute; right: 20px; top: calc(9vh + 12px); min-height: 44px; padding: 0 18px; border-radius: 6px; background: rgba(12, 17, 21, .6); font-weight: 500; pointer-events: auto; } #cskip[hidden] { display: none; }
+#won { display: none; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: #1f8a4c; color: #fff; font: 700 30px/1 var(--d); padding: 15px 32px 17px; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, .4); pointer-events: none; } [data-mode=drive] #won:not([hidden]) { display: block; }

@@ -9,7 +9,7 @@ const FAR = 260, WALK = 1.25;
 const SHIRT = [0xe8e6df, 0x24405f, 0x7d2a2c, 0x3d5a40, 0xc9a24b, 0x20242a, 0x8a96a3, 0xb5523a, 0x6b4f7a, 0xd8c7a8], LEGS = [0x1f2733, 0x2c3a52, 0x4a4034, 0x15171a, 0x6f6552, 0x39424d], HAIR = [0x17110d, 0x2e1d12, 0x5a3a1e, 0x8d8a86, 0xa07a45, 0x0d0c0c], SKIN = [0xe3b491, 0xd49f78, 0xc68a62, 0x8a5a3c];
 
 // Persona de 1,72 m mirando a +z. aJ: articulación (muslo, espinilla, brazo y antebrazo de cada lado); aW: qué color lleva
-function person(duty) {
+function person() {
   const p = [], n = [], j = [], w = [], idx = [], M = new THREE.Matrix4();
   const add = (g, m, J, W) => { const q = g.clone(); q.applyMatrix4(m); const o = p.length / 3, P = q.attributes.position, N = q.attributes.normal; for (let i = 0; i < P.count; i++) { p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(N.getX(i), N.getY(i), N.getZ(i)); j.push(J); w.push(W); } for (const i of q.index.array) idx.push(i + o); };
   const at = (x, y, z = 0, sx = 1, sy = 1, sz = 1) => M.makeScale(sx, sy, sz).setPosition(x, y, z).clone(), cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s, 1), ball = (r, a = 8, b = 6) => new THREE.SphereGeometry(r, a, b);
@@ -17,36 +17,71 @@ function person(duty) {
   add(cyl(.185, .145, .42, 9), at(0, 1.21, 0, 1, 1, .62), 0, 1); add(ball(.186, 9, 5), at(0, 1.41, 0, 1, .34, .60), 0, 1); add(cyl(.146, .160, .20, 9), at(0, .94, 0, 1, 1, .70), 0, 2);
   for (const [s, a] of [[1, 1], [-1, 3]]) { add(cyl(.082, .062, .45), at(.085 * s, .685), a, 2); add(cyl(.060, .044, .42), at(.085 * s, .26), a + 1, 2); add(new THREE.BoxGeometry(.088, .075, .25), at(.085 * s, .038, .045), a + 1, 4); }
   for (const [s, a] of [[1, 5], [-1, 7]]) { add(cyl(.052, .043, .30, 6), at(.215 * s, 1.27), a, 1); add(cyl(.041, .034, .26, 6), at(.215 * s, 1.0), a + 1, 1); add(ball(.042, 6, 4), at(.215 * s, .85), a + 1, 0); }
-  if (duty) { add(cyl(.018, .018, .42, 6), at(-.215, .66), 8, 5); add(cyl(.155, .15, .025, 12), at(0, 1.665, .035, 1, 1, 1.12), 0, 3); add(new THREE.BoxGeometry(.372, .05, .238), at(0, 1.20), 0, 6); }      // agente: bastón luminoso, gorra y banda reflectante
+  const g = new THREE.InstancedBufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['aJ', j, 1], ['aW', w, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(idx); return g;
+}
+// Agente del control: se ve de cerca en la cinemática, así que lleva cara, manos y un torso que se dobla sin romperse
+function officer() {
+  const p = [], n = [], j = [], w = [], idx = [], M = new THREE.Matrix4();
+  const add = (g, m, J, W) => { const q = g.clone(); q.applyMatrix4(m); const o = p.length / 3, P = q.attributes.position, N = q.attributes.normal; for (let i = 0; i < P.count; i++) { p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(N.getX(i), N.getY(i), N.getZ(i)); j.push(J); w.push(W); } for (const i of q.index.array) idx.push(i + o); };
+  const at = (x, y, z = 0, sx = 1, sy = 1, sz = 1, rx = 0, rz = 0) => M.compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, 0, rz)), new THREE.Vector3(sx, sy, sz)).clone(), cyl = (a, b, h, s = 12) => new THREE.CylinderGeometry(a, b, h, s, 1), ball = (r, a = 14, b = 10) => new THREE.SphereGeometry(r, a, b), box = (a, b, c) => new THREE.BoxGeometry(a, b, c);
+  // tubo por anillos [altura, ancho, fondo, adelante]; W es el color
+  const tube = (R, J, W, k = 18) => { const g = new THREE.CylinderGeometry(1, 1, 1, k, R.length - 1, true), P = g.attributes.position; for (let i = 0; i < P.count; i++) { const [y, a, b, z = 0] = R[R.length - 1 - (i / (k + 1) | 0)], x = P.getX(i), c = P.getZ(i), q = 1 / Math.pow(Math.abs(x) ** 2.6 + Math.abs(c) ** 2.6, 1 / 2.6); P.setXYZ(i, x * a * q, y, c * b * q + z); } g.computeVertexNormals(); add(g, at(0, 0), J, W); };
+  // cabeza
+  add(ball(.1, 20, 16), at(0, 1.605, .004, .86, 1.16, 1.0), 0, 0); add(ball(.062, 14, 10), at(0, 1.535, .036, .95, .72, .86), 0, 0); add(cyl(.050, .060, .14, 14), at(0, 1.475, -.008), 0, 0); add(cyl(.066, .072, .045, 14), at(0, 1.452, -.004), 0, 2);
+  add(cyl(.0085, .0165, .046, 8), at(0, 1.600, .104, 1, 1, 1, -.30), 0, 0); add(ball(.0165, 10, 8), at(0, 1.580, .112, 1.05, .78, .85), 0, 0);
+  for (const s of [1, -1]) { add(ball(.0150, 10, 8), at(.034 * s, 1.620, .083, 1.15, .72, .7), 0, 7); add(ball(.0072, 8, 6), at(.034 * s, 1.620, .0915, 1, 1, .5), 0, 4); add(ball(.0165, 10, 6), at(.034 * s, 1.629, .082, 1.2, .55, .78), 0, 0); add(box(.036, .0075, .010), at(.035 * s, 1.643, .092, 1, 1, 1, 0, -.10 * s), 0, 8); add(ball(.021, 8, 8), at(.087 * s, 1.600, -.008, .42, 1.25, .85), 0, 0); add(ball(.05, 10, 8), at(.050 * s, 1.625, -.034, .82, 1.05, 1.05), 0, 8); }
+  add(ball(.022, 10, 6), at(0, 1.5545, .0845, 1.05, .24, .5), 0, 9); add(ball(.024, 10, 6), at(0, 1.5475, .083, .85, .22, .5), 0, 9); add(ball(.028, 12, 6), at(0, 1.5655, .087, 1.0, .20, .45), 0, 8); add(ball(.078, 14, 10), at(0, 1.585, -.040, .98, .95, .86), 0, 8);
+  // gorra
+  add(cyl(.097, .094, .042, 22), at(0, 1.672, -.004, .97, 1, 1.12), 0, 3); add(cyl(.128, .098, .034, 22), at(0, 1.708, .002, 1, 1, 1.10), 0, 3); add(ball(.128, 22, 8), at(0, 1.722, .002, 1, .20, 1.10), 0, 3); add(cyl(.082, .086, .008, 20), at(0, 1.655, .072, 1.05, 1, .95, .24), 0, 4); add(ball(.015, 10, 8), at(0, 1.694, .117, 1, 1.15, .4), 0, 6);
+  // torso: pantalón, cinturón, chaleco con dos bandas y hombros
+  tube([[.835, .150, .110], [.90, .162, .118], [.965, .158, .112]], 0, 2); tube([[.955, .163, .117], [.995, .163, .117]], 0, 4); add(box(.042, .034, .012), at(0, .975, .118), 0, 6);
+  const V = [[.985, .170, .122], [1.03, .170, .124], [1.08, .172, .126], [1.13, .178, .128, .002], [1.20, .188, .131, .004], [1.27, .196, .132, .004], [1.33, .200, .128, .002], [1.385, .192, .114], [1.425, .150, .092], [1.452, .085, .072]]; tube(V, 0, 1); for (const [a, b] of [[1.065, 1.110], [1.215, 1.260]]) { const q = (y) => { const i = V.findIndex((v) => v[0] >= y), A = V[i - 1], B = V[i], k = (y - A[0]) / (B[0] - A[0]); return [y, A[1] + (B[1] - A[1]) * k + .007, A[2] + (B[2] - A[2]) * k + .007, .003]; }; tube([q(a), q((a + b) / 2), q(b)], 0, 6); }
+  for (const s of [1, -1]) add(box(.034, .15, .006), at(.092 * s, 1.335, .121, 1, 1, 1, -.10), 0, 6); add(box(.007, .40, .006), at(0, 1.19, .132), 0, 4); add(box(.05, .09, .035), at(.118, 1.33, .118), 0, 4); add(box(.09, .11, .045), at(-.165, .92, .0), 0, 4);
+  for (const [s, a] of [[1, 1], [-1, 3]]) { add(cyl(.086, .064, .43), at(.083 * s, .69), a, 2); add(ball(.086), at(.083 * s, .895, 0, 1, .7, 1.05), a, 2); add(ball(.064), at(.083 * s, .47), a, 2); add(cyl(.063, .050, .40), at(.083 * s, .27), a + 1, 2); add(cyl(.054, .056, .10), at(.083 * s, .10, -.002), a + 1, 4); add(ball(.056, 14, 8), at(.083 * s, .045, .055, .86, .78, 1.75), a + 1, 4); add(box(.092, .022, .21), at(.083 * s, .011, .045), a + 1, 4); }
+  for (const [s, a] of [[1, 5], [-1, 7]]) { const x = .215 * s; add(ball(.062), at(x * .97, 1.398, 0, 1, .95, 1), a, 1); add(cyl(.060, .049, .27), at(x, 1.265), a, 2); add(cyl(.0615, .058, .10), at(x, 1.355), a, 1); add(ball(.049), at(x, 1.13), a, 2); add(cyl(.047, .036, .22), at(x, 1.02), a + 1, 2); add(cyl(.039, .039, .022), at(x, .915), a + 1, 2); add(cyl(.026, .029, .05), at(x, .895), a + 1, 0);
+    add(ball(.040), at(x, .855, .002, .50, 1.05, .95), a + 1, 0); for (let i = 0; i < 4; i++) { const z = -.026 + i * .0175; add(cyl(.0085, .0092, .045, 7), at(x, .803, z, 1, 1, 1, .02), a + 1, 0); add(ball(.0086, 7, 5), at(x, .780, z), a + 1, 0); } add(cyl(.0095, .011, .048, 7), at(x - .006 * s, .845, .044, 1, 1, 1, -.5), a + 1, 0); }
+  add(cyl(.018, .018, .42, 10), at(-.215, .66), 8, 5);
   const g = new THREE.InstancedBufferGeometry(); for (const [k, a, s] of [['position', p, 3], ['normal', n, 3], ['aJ', j, 1], ['aW', w, 1]]) g.setAttribute(k, new THREE.Float32BufferAttribute(a, s)); g.setIndex(idx); return g;
 }
 // iS: modo (0 de pie, 1 andando, 2 sentado), fase del paso, semilla, cuánto gesticula
-const POSE = `attribute float aJ, aW; attribute vec4 iS; attribute vec3 iT, iL, iH, iK; uniform float uTime, uNight;
+const POSE = `attribute float aJ, aW; attribute vec4 iS, iP; attribute vec3 iT, iL, iH, iK; uniform float uTime, uNight;
   vec2 rt(vec2 q, float a) { float c = cos(a), s = sin(a); return vec2(c * q.x - s * q.y, s * q.x + c * q.y); }
   void pose(inout vec3 p, inout vec3 n) {
     float walk = step(.5, iS.x) * step(iS.x, 1.5), sit = step(1.5, iS.x) * step(iS.x, 2.5), alto = step(2.5, iS.x) * step(iS.x, 3.5), pasa = step(3.5, iS.x) * step(iS.x, 4.5), t = uTime + iS.z * 40., J = aJ + .5;
     if (J > 1. && J < 5.) { float L = J < 3. ? 0. : 3.14159, ph = iS.y + L, hip = walk * .50 * sin(ph) + sit * 1.45, kn = walk * (.12 + .85 * max(0., cos(ph))) + sit * (1.45 + .25 * sin(iS.z * 90. + L));
       if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(.47, 0.), kn) + vec2(.47, 0.); n.yz = rt(n.yz, kn); } p.yz = rt(p.yz - vec2(.90, 0.), -hip) + vec2(.90, 0.); n.yz = rt(n.yz, -hip); }
+    else if (J > 5. && iP.w > 0.) {      // cinemática: ángulos del brazo medidos desde la vertical, no desde el torso inclinado
+      float s = J < 7. ? 1. : -1., y = iP.z * step(s, 0.), sw = walk * s * -.38 * sin(iS.y), sh = mix(mix(.06 + .08 * iP.x, .50, iP.w), 1.32, y) + iP.y + sw, el = mix(mix(.16 + .16 * iP.x, 1.55, iP.w), .22, y) + walk * .2; if (aW > 4.5) p = vec3(-.215, .855, 0.);
+      if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(1.13, 0.), -el) + vec2(1.13, 0.); n.yz = rt(n.yz, -el); } p.yz = rt(p.yz - vec2(1.41, 0.), -sh) + vec2(1.41, 0.); n.yz = rt(n.yz, -sh); p.x -= s * .10 * iP.w * smoothstep(1.2, .85, position.y); }
     else if (J > 5.) { float s = J < 7. ? 1. : -1., g = iS.w * (s > 0. ? 1. : step(.5, fract(iS.z * 7.))), talk = sin(t * 2.1 + s) * sin(t * .83 + s * 2.), sh = walk * -s * .42 * sin(iS.y) + (1. - walk) * (.12 + g * (.35 + .22 * talk)) + sit * .55, el = .18 + walk * .35 + (1. - walk) * g * (1.35 + .45 * talk) + sit * .75 * (1. - g);
       if (s < 0.) { sh = mix(sh, 1.95, alto); el = mix(el, .08, alto); sh = mix(sh, 1.15 + .25 * sin(uTime * 4.), pasa); el = mix(el, .9 + .75 * sin(uTime * 4. + .6), pasa); }
       if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(1.13, 0.), -el) + vec2(1.13, 0.); n.yz = rt(n.yz, -el); } p.yz = rt(p.yz - vec2(1.41, 0.), -sh) + vec2(1.41, 0.); n.yz = rt(n.yz, -sh); float o = s * .07; p.xy = rt(p.xy - vec2(.2 * s, 1.41), o) + vec2(.2 * s, 1.41); }
+    if (iP.x > 0. && J > 1. && J < 5.) { float hip = 1.80 * iP.x, kn = 2.30 * iP.x; if (mod(J, 2.) < 1.) { p.yz = rt(p.yz - vec2(.47, 0.), kn) + vec2(.47, 0.); n.yz = rt(n.yz, kn); } p.yz = rt(p.yz - vec2(.90, 0.), -hip) + vec2(.90, 0.); n.yz = rt(n.yz, -hip); }
+    if (J < 1. && iP.y > 0.) { float a = iP.y * smoothstep(1.42, 1.50, p.y) * mix(.85, .25, min(1., iP.w)); p.yz = rt(p.yz - vec2(1.46, 0.), -a) + vec2(1.46, 0.); n.yz = rt(n.yz, -a); }      // la cabeza sigue mirando al frente
     if (p.y > 1.44 && J < 1.) { float a = (1. - walk) * .45 * sin(t * .37) * sin(t * .91 + 2.); p.xz = rt(p.xz, a); n.xz = rt(n.xz, a); }
     p.y += walk * .022 * abs(cos(iS.y)) - .46 * sit; p.x += (1. - walk) * (1. - sit) * .018 * sin(t * .7) * p.y;
+    if (iP.y > 0. && (J < 1. || J > 5.)) { float a = iP.y * (J > 5. ? 1. : smoothstep(.86, 1.12, position.y)); p.yz = rt(p.yz - vec2(.92, 0.), a) + vec2(.92, 0.); n.yz = rt(n.yz, a); }      // agacharse e inclinarse
+    if (iP.x > 0.) { float a = 1.80 * iP.x, b = a - 2.30 * iP.x; p.y -= .90 - (.43 * cos(a) + .47 * cos(b)); p.z -= .43 * sin(a) + .47 * sin(b); }
   }`;
 
 // Malla con una persona por fila de colores [camisa, pantalón, pelo, piel]
 function crowd(scene, base, rows) {
   const n = rows.length, geo = new THREE.InstancedBufferGeometry(), col = new THREE.Color(); geo.index = base.index; for (const a in base.attributes) geo.setAttribute(a, base.attributes[a]);
   const S = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); S.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iS', S); ['iT', 'iL', 'iH', 'iK'].forEach((a, k) => { const c = new Float32Array(n * 3); rows.forEach((q, i) => col.set(q[k]).toArray(c, i * 3)); geo.setAttribute(a, new THREE.InstancedBufferAttribute(c, 3)); });
+  const PP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); PP.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iP', PP);      // agachado, inclinado, brazo tendido, leyendo
   const V0 = [['#include <begin_vertex>', 'vec3 transformed = vec3(position), nn = vec3(0.); pose(transformed, nn);']];
-  mat ??= patch(new THREE.MeshStandardMaterial({ roughness: .85 }), 'gente', { vpars: POSE + ' varying vec3 vCo; varying float vWm;', vert: [['#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal); { vec3 pp = vec3(position); pose(pp, objectNormal); } vWm = step(1.5, iS.x) * step(iS.x, 2.5) > .5 ? .5 : iS.w > .85 && iS.w < .95 ? .45 : .08; vCo = aW < .5 ? iK : aW < 1.5 ? iT : aW < 2.5 ? iL : aW < 3.5 ? iH : aW < 4.5 ? vec3(.02) : aW < 5.5 ? vec3(1.6, .07, .03) * (1. + 4. * uNight)   : vec3(.7);'], ...V0], fpars: 'varying vec3 vCo; varying float vWm; uniform float uNight;', frag: [['#include <color_fragment>', 'diffuseColor.rgb = min(vCo, vec3(1.));'], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += max(vCo - 1., 0.) + diffuseColor.rgb * vec3(1., .62, .30) * uNight * vWm;']] });
+  mat ??= patch(new THREE.MeshStandardMaterial({ roughness: .85 }), 'gente', { vpars: POSE + ' varying vec3 vCo; varying float vWm;', vert: [['#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(normal); { vec3 pp = vec3(position); pose(pp, objectNormal); } vWm = step(1.5, iS.x) * step(iS.x, 2.5) > .5 ? .5 : iP.w > 0. ? .32 : iS.w > .85 && iS.w < .95 ? .45 : .08; vCo = aW < .5 ? iK : aW < 1.5 ? iT : aW < 2.5 ? iL : aW < 3.5 ? iH : aW < 4.5 ? vec3(.02) : aW < 5.5 ? vec3(1.6, .07, .03) * (1. + 4. * uNight)   : aW < 6.5 ? vec3(.7) : aW < 7.5 ? vec3(.62) : aW < 8.5 ? vec3(.022, .014, .010) : iK * vec3(.72, .42, .40);'], ...V0], fpars: 'varying vec3 vCo; varying float vWm; uniform float uNight;', frag: [['#include <color_fragment>', 'diffuseColor.rgb = min(vCo, vec3(1.));'], ['#include <emissivemap_fragment>', 'totalEmissiveRadiance += max(vCo - 1., 0.) + diffuseColor.rgb * vec3(1., .62, .30) * uNight * vWm;']] });
   depth ??= patch(new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking }), 'gentesombra', { vpars: POSE, vert: V0 });
-  const m = new THREE.InstancedMesh(geo, mat, n); m.S = S; m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m;
+  const m = new THREE.InstancedMesh(geo, mat, n); m.S = S; m.P = PP; m.customDepthMaterial = depth; m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); scene.add(m); return m;
 }
 // Agentes del control: chaleco amarillo, uniforme oscuro, gorra y bastón luminoso
 export function agents(scene, n, [cap, legs]) {
-  const m = crowd(scene, person(true), Array.from({ length: n }, (_, i) => [0x9db416, legs, cap, SKIN[i % 4]])), M = new THREE.Matrix4();
-  return { mesh: m, set: (i, a, mode, ph) => { m.setMatrixAt(i, M.makeRotationY(a.a).setPosition(a.x, a.y, a.z)); m.S.setXYZW(i, mode > 4.5 ? 0 : mode, ph, .3 + i * .37, mode > 4.5 ? 1 : .15); }, hide: () => { for (let i = 0; i < n; i++) m.setMatrixAt(i, M.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }, flush: () => { m.instanceMatrix.needsUpdate = m.S.needsUpdate = true; } };
+  const m = crowd(scene, officer(), Array.from({ length: n }, (_, i) => [0x9db416, legs, cap, SKIN[i % 4]])), M = new THREE.Matrix4();
+  const v = new THREE.Vector3(), e = new THREE.Euler();
+  // Documentación en las manos del agente: delante del pecho, inclinada hacia su cara
+  const held = (i, a, card) => { const { c, b, r, k } = a.p, q = r, sh = lerp(lerp(.06, .50, k), 1.32, q), el = lerp(lerp(.16, 1.55, k), .22, q), t = sh + el, dr = .90 - (.43 * Math.cos(1.8 * c) + .47 * Math.cos(.5 * c)), dz = .43 * Math.sin(1.8 * c) - .47 * Math.sin(.5 * c);
+    const y = .92 + .49 * Math.cos(b) - .28 * Math.cos(sh) - .37 * Math.cos(t) - dr, z = .49 * Math.sin(b) + .28 * Math.sin(sh) + .37 * Math.sin(t) - dz; v.set(lerp(-.09, -.215, q), y + .012, z).applyMatrix4(M.makeRotationY(a.a).setPosition(a.x, a.y, a.z)); card.matrix.makeRotationFromEuler(e.set(lerp(1.05, .5, q), a.a + Math.PI, 0, 'YXZ')).setPosition(v); };
+  return { mesh: m, held, set: (i, a, mode, ph) => { m.P.setXYZW(i, a.p.c, a.p.b, a.p.r, a.want ? Math.max(.002, a.p.k) : 0); m.setMatrixAt(i, M.makeRotationY(a.a).setPosition(a.x, a.y, a.z)); m.S.setXYZW(i, mode > 4.5 ? 0 : mode, ph, .3 + i * .37, mode > 4.5 ? 1 : .15); }, hide: () => { for (let i = 0; i < n; i++) m.setMatrixAt(i, M.makeScale(0, 0, 0)); m.instanceMatrix.needsUpdate = true; }, flush: () => { m.instanceMatrix.needsUpdate = m.S.needsUpdate = m.P.needsUpdate = true; } };
 }
 
 export function buildLife(scene, roads, terrain, village, q) {
