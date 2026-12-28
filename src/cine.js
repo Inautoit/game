@@ -33,18 +33,18 @@ export class Cine {
   face(x, z) { const a = this.police.man[0], p = this.loc(x, 0, z); a.face = Math.atan2(p.x - a.tx, p.z - a.tz); }
   pose(o) { this.police.man[0].want = { c: 0, b: 0, r: 0, k: 0, ...o }; }
 
-  *approach(goal, slow) { const p = this.police, c = p.c; for (;;) { const d = p.ahead(); if (goal(d)) return; this.ctl = (o) => { const v = this.car.speed, w = slow(d); o.thr = v < w - .4 ? clamp((w - v) * .3, .12, .5) : 0; o.brk = v > w + .15 ? clamp((v - w) * .32, .05, .9) : 0; o.hand = false; return o; }; yield; } }
+  *approach(goal, slow) { const p = this.police, c = p.c; for (let q = 0; q < 16;) { const d = p.ahead(); if (goal(d)) return; this.ctl = (o) => { const v = this.car.speed, w = slow(d); o.thr = v < w - .4 ? clamp((w - v) * .3, .12, .5) : 0; o.brk = v > w + .15 ? clamp((v - w) * .32, .05, .9) : 0; o.hand = false; return o; }; q += yield; } }      // con tope, por si hay un coche parado delante
   roadView(lat, u, h, tl, tu, th, fov) { this.view = () => { const p = this.police, c = p.c, a = p._lat(c.e, c.s + u * c.dir, c.dir, lat, {}); this.eye.set(a.x, p.t.ground(a.x, a.z) + h, a.z); const b = this.car.pos; this.at.set(b.x, b.y + th, b.z); this.fov = fov; }; }
 
   // Te mira y te deja pasar
   *pass() {
-    const a = this.police.man[0]; a.look = true; a.mode = 0; this.roadView(HWR + 1.0, 4.2, 1.72, 0, 0, .35, 46); yield* this.approach((d) => d < 13, () => 8.5); a.mode = 4; let said = 0;
-    yield* this.approach((d) => { if (!said && d < 9) { said = 1; this.sub('«Venga, pasa, pasa»'); this.audio.say('pasa'); } return d < -7; }, () => 7.5); this.end('pass');
+    const near = (v) => clamp((this.police.gap() - 9) * .7, 0, v), a = this.police.man[0]; a.look = true; a.mode = 0; this.roadView(HWR + 1.0, 4.2, 1.72, 0, 0, .35, 46); yield* this.approach((d) => d < 13, () => near(8.5)); a.mode = 4; let said = 0;
+    yield* this.approach((d) => { if (!said && d < 9) { said = 1; this.sub('«Venga, pasa, pasa»'); this.audio.say('pasa'); } return d < -7; }, () => near(7.5)); this.end('pass');
   }
   *stop() {
-    const p = this.police, a = p.man[0], Z = this.car.s, zf = Z.zf + Z.zo, zr = Z.zr + Z.zo, tail = this.C.pipes[3]; a.want = {}; a.look = true; a.want = null; a.mode = 3; p._to(0, 0, LANE); this.audio.say('alto'); this.sub('«¡Alto! ¡Para aquí!»');
+    const p = this.police, a = p.man[0], Z = this.car.s, zf = Z.zf + Z.zo, zr = Z.zr + Z.zo, tail = this.C.pipes[3]; a.want = {}; a.look = true; a.want = null; a.mode = 3; p._to(0, 0, LANE); const late = p.ahead() < 3; this.audio.say('alto'); this.sub('«¡Alto! ¡Para aquí!»');
     // 1. llega el coche
-    this.roadView(LANE + 1.5, 3.6, 1.75, 0, 0, .3, 44); let t = 0; const stopAt = 6.4; yield* this.approach((d) => { t++; if (t === 70) this.sub(''); return this.car.speed < .35 && d < stopAt + 2.5; }, (d) => Math.min(13, Math.sqrt(Math.max(0, 2 * 3 * (d - stopAt))))); this.ctl = (o) => Object.assign(o, { thr: 0, brk: 0, steer: 0, hand: true }); this.sub(''); a.mode = 0; yield* this.wait(.5);
+    this.roadView(LANE + 1.5, 3.6, 1.75, 0, 0, .3, 44); let t = 0; const stopAt = 6.4; yield* this.approach((d) => { t++; if (t === 70) this.sub(''); return this.car.speed < .35 && (late || d < stopAt + 2.5); }, (d) => late ? 0 : Math.min(13, Math.sqrt(Math.max(0, 2 * 3 * (d - stopAt))))); this.ctl = (o) => Object.assign(o, { thr: 0, brk: 0, steer: 0, hand: true }); this.sub(''); a.mode = 0; if (late) { const q = this.loc(1.9, 0, 6.5); a.x = a.tx = q.x; a.z = a.tz = q.z; } yield* this.wait(late ? .1 : .5);
     // 2. se acerca y mira la rueda delantera
     this.shot(2.9, 1.35, 6.6, .5, .75, 1.4, 44); yield* this.walk([1.75, 4.2]); this.face(.4, 1.5); const f = this.say('buenas', '«Buenas. Control de policía. Voy a echarle un vistazo al coche»'); yield* f;
     yield* this.walk([1.78, zf + .15]); this.shot(3.5, 1.15, zf + 2.9, 1.25, .92, zf + .1, 42); this.face(.3, zf); this.pose({ c: -1, b: .10 }); yield* this.wait(.9); yield* this.say('suspension', '«A ver esa suspensión»'); yield* this.wait(.9); this.pose({});

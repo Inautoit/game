@@ -112,7 +112,7 @@ label[hidden] { display: none !important; }
 .touch #limit { bottom: auto; top: 140px; right: 126px; width: 44px; height: 44px; border-width: 5px; font-size: 19px; }
 #agent, #chase { display: none; position: fixed; left: 50%; transform: translateX(-50%); pointer-events: none; text-align: center; border-radius: 6px; max-width: 92vw; }
 [data-mode=drive] #agent:not([hidden]), [data-mode=drive] #chase:not([hidden]) { display: block; }
-#agent { top: 24%; background: rgba(12, 17, 21, .82); color: #fff; font: 600 25px/1.2 var(--d); padding: 12px 24px; }
+#agent { top: 17%; background: rgba(12, 17, 21, .82); color: #fff; font: 600 25px/1.2 var(--d); padding: 12px 24px; }
 #chase { top: 16px; background: #1746d1; color: #fff; padding: 8px 20px 9px; width: 250px; } #chase b, #chase span { font: 700 21px/1.1 var(--d); } #chase .track { margin: 6px 0 4px; background: rgba(255, 255, 255, .3); } #chase .track i { background: #fff; transition: none; } #chase small { font-size: 13px; }
 @media (max-width: 900px) { #chase { top: 66px; width: 210px; } .touch #agent { top: 30%; font-size: 21px; } }
 @media (max-width: 520px) { .touch #limit { top: 190px; right: 124px; } #chase { top: 128px; } #agent { top: 38%; width: 88vw; } }
