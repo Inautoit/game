@@ -47,7 +47,7 @@ export class Cine {
     this.roadView(LANE + 1.5, 3.6, 1.75, 0, 0, .3, 44); let t = 0; const stopAt = 6.4; yield* this.approach((d) => { t++; if (t === 70) this.sub(''); return this.car.speed < .35 && d < stopAt + 2.5; }, (d) => Math.min(13, Math.sqrt(Math.max(0, 2 * 3 * (d - stopAt))))); this.ctl = (o) => Object.assign(o, { thr: 0, brk: 0, steer: 0, hand: true }); this.sub(''); a.mode = 0; yield* this.wait(.5);
     // 2. se acerca y mira la rueda delantera
     this.shot(2.9, 1.35, 6.6, .5, .75, 1.4, 44); yield* this.walk([1.75, 4.2]); this.face(.4, 1.5); const f = this.say('buenas', '«Buenas. Control de policía. Voy a echarle un vistazo al coche»'); yield* f;
-    yield* this.walk([1.78, zf + .15]); this.shot(3.0, .62, zf + 2.0, 1.15, .5, zf + .1, 40); this.face(.3, zf); this.pose({ c: 1, b: .45 }); yield* this.wait(.9); yield* this.say('ruedas', '«A ver esas ruedas»'); yield* this.wait(.9); this.pose({});
+    yield* this.walk([1.78, zf + .15]); this.shot(3.0, .62, zf + 2.0, 1.15, .5, zf + .1, 40); this.face(.3, zf); this.pose({ c: 1, b: .45 }); yield* this.wait(.9); yield* this.say('suspension', '«A ver esa suspensión»'); yield* this.wait(.9); this.pose({});
     // 3. va hacia atrás y mira el escape
     this.shot(3.9, 1.15, -4.6, .5, .55, -.9, 46); yield* this.wait(.35); yield* this.walk([1.85, zr - .1], [1.55, tail - .75], [.62, tail - .95]); this.face(.5, tail); this.shot(-1.5, .50, tail - 1.9, .35, .55, tail - .25, 42); this.pose({ c: .92, b: .5 }); yield* this.wait(.9); yield* this.say('escape', '«¿Y este escape? Suena mucho, ¿eh?»'); yield* this.wait(.5); this.pose({});
     // 4. ventanilla: documentación o largarse

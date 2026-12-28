@@ -10,7 +10,7 @@ from piper_tts import PiperVoice, SynthesisConfig
 F = {
     'alto': [('¡Alto! ¡Para aquí!', .92, 1.15)],
     'buenas': [('Buenas. Control de policía. Voy a echarle un vistazo al coche.', 1.0, 1)],
-    'ruedas': [('A ver esas ruedas.', 1.05, .9)],
+    'suspension': [('A ver esa suspensión.', 1.05, .9)],
     'escape': [('¿Y este escape? Suena mucho, ¿eh?', 1.0, 1)],
     'papeles': [('Documentación, por favor.', 1.05, 1)],
     'regla': [('A ver... Vale. Todo en regla.', 1.08, .95)],
