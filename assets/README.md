@@ -96,4 +96,4 @@ Reducciones: `tools/build-sound-down.py` añade a los bancos del R8 y del Golf g
 
 `snd/mundo.*` lo genera `tools/build-sound-mundo.py` con grabaciones reales de Freesound, todas CC0: sirena de un [coche de policía que se acerca](https://freesound.org/s/744777/) de Halbwachs, [terraza de bar llena en Barcelona](https://freesound.org/s/830808/) de JORDI77RS, [reloj de campanario de pueblo](https://freesound.org/s/560741/) de Cinetony y [obturador de cámara](https://freesound.org/s/520684/) de Tonik1105.
 
-`snd/voz.*` es la voz del agente del control, **generada por ordenador** con `tools/build-voz.py`: [Piper](https://github.com/OHF-Voice/piper1-gpl), voz `es_ES davefx` (español de España, datos CC0).
+`snd/voz.*` es la voz del agente del control, **generada por ordenador** con [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) (Apache 2.0). Es una voz inventada a partir de una descripción, no imita a nadie. Las tomas están en `tools/voz/` y las corta `tools/build-voz.py`.

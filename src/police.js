@@ -170,7 +170,7 @@ export class Police {
     if (!u.on) { this.siren = this.traffic.siren = null; return; }
     if (u.crash > 0) { u.crash -= dt; u.x += u.cx * dt; u.z += u.cz * dt; u.h += u.ca * dt; const s = Math.hypot(u.cx, u.cz), f = Math.max(0, s - 7 * dt) / (s || 1); u.cx *= f; u.cz *= f; u.ca *= Math.exp(-2.5 * dt); u.v = 0; if (u.mode === 'park' && u.crash <= 0 && this.c && !this.c.ok) this._chase('Has chocado con la policía'); }
     else if (u.mode === 'chase') this._drive(dt, P, kmh);
-    else if (u.mode === 'caught') { u.t += dt; if (u.t > 4 && !u.told) { u.told = true; this.text = '«Puedes seguir pero despacio»'; this.voice = 'sigue'; } if (u.t > 9) this.text = ''; if (u.t > 9 && Math.hypot(P.x - u.x, P.z - u.z) > 200) { u.told = false; this.clear(gap(120 + Math.random() * 80)); } }
+    else if (u.mode === 'caught') { u.t += dt; if (u.t > 4 && !u.told) { u.told = true; this.text = '«Puedes seguir, pero despacito»'; this.voice = 'sigue'; } if (u.t > 9) this.text = ''; if (u.t > 9 && Math.hypot(P.x - u.x, P.z - u.z) > 200) { u.told = false; this.clear(gap(120 + Math.random() * 80)); } }
     if (!u.on) return; const pd = Math.hypot(P.x - u.x, P.z - u.z); if (pd < 12) { u.crashWas = u.crash; this.traffic._collide(u, P); if (u.crash > 1.2 && !(u.crashWas > 0)) u.crash = 1.2; u.x += u.ox; u.z += u.oz; u.ox = u.oz = 0; }
     // colocación
     const sh = Math.sin(u.h), ch = Math.cos(u.h), W = u.wb[0] - u.wb[1], g = (a, b) => this.t.ground(u.x + sh * a + ch * b, u.z + ch * a - sh * b), yf = g(u.wb[0], 0), yb = g(u.wb[1], 0), yl = g(0, .8), yr = g(0, -.8); u.y = lerp(yb, yf, -u.wb[1] / W);
