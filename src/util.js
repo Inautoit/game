@@ -15,6 +15,7 @@ export function noise(x, y) {                       // ruido de valor suave, 0..
 }
 export const fbm = (x, y) => noise(x, y) * .55 + noise(x * 2.1 + 9, y * 2.1 + 4) * .3 + noise(x * 4.3 + 3, y * 4.3 + 8) * .15;
 
+export const FX = { ultra: false };      // calidad Ultra: la fija main.js antes de construir nada
 // ---------- uniformes compartidos por todos los materiales ----------
 export const G = {
   uTime: { value: 0 }, uSunDir: { value: new THREE.Vector3(0, 1, 0) }, uFogSun: { value: new THREE.Color(1, .9, .7) },

@@ -54,7 +54,7 @@ export class Input {
   pad() { return [...(navigator.getGamepads?.() || [])].find((p) => p && p.connected); }
   // Pasa el foco al botón visible más cercano en esa dirección
   move(dx, dy) {
-    const all = [...document.querySelectorAll('#menu, #pause, #map, #photo')].flatMap((s) => [...s.querySelectorAll('button, input, select')]).filter((e) => e.getClientRects().length), at = document.activeElement; if (!all.length) return;
+    const box = document.querySelector('dialog[open]'), all = (box ? [box] : [...document.querySelectorAll('#menu, #pause, #map, #photo')]).flatMap((s) => [...s.querySelectorAll('button, input, select')]).filter((e) => e.getClientRects().length), at = document.activeElement; if (!all.length) return;
     if (!all.includes(at)) { (all.find((e) => e.classList.contains('main')) || all[0]).focus(); return; }
     if (dx && at.matches('select')) { const i = clamp(at.selectedIndex + dx, 0, at.length - 1); if (i !== at.selectedIndex) { at.selectedIndex = i; at.dispatchEvent(new Event('change')); } return; }
     if (dx && at.type === 'range') { dx > 0 ? at.stepUp() : at.stepDown(); at.dispatchEvent(new Event('input')); return; }

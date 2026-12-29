@@ -8,18 +8,18 @@ export const puddle = (x, z) => sstep(1.12, 1.5, field(x, z));
 
 // Reflejos en el agua: por cada píxel de asfalto mojado (lo marca en el alfa) sigue el rayo reflejado por la imagen
 export class Reflections extends Pass {
-  constructor(steps) {
+  constructor(steps, fine) {      // fine (Ultra): sin tramado, con más pasos
     super(); this.enabled = false; this.m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { t: { value: null }, d: { value: null }, P: { value: new THREE.Matrix4() }, I: { value: new THREE.Matrix4() }, px: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 u; void main() { u = uv; gl_Position = vec4(position.xy, 0., 1.); }',
       fragmentShader: `varying vec2 u; uniform sampler2D t; uniform highp sampler2D d; uniform highp mat4 P, I; uniform vec2 px;
         highp vec3 at(vec2 q) { highp vec4 v = I * vec4(vec3(q, texture2D(d, q).r) * 2. - 1., 1.); return v.xyz / v.w; }
         vec3 near(vec3 a, vec3 b, vec3 c) { vec3 e = b - a, f = a - c; return abs(e.z) < abs(f.z) ? e : f; }
         void main() { vec4 c = texture2D(t, u); float m = 1. - c.a; if (m < .012) { gl_FragColor = vec4(c.rgb, 1.); return; }
           highp vec3 p = at(u); vec3 n = normalize(cross(near(p, at(u + vec2(px.x, 0.)), at(u - vec2(px.x, 0.))), near(p, at(u + vec2(0., px.y)), at(u - vec2(0., px.y))))), r = reflect(normalize(p), n);
-          float j = fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584)))), s = .18 * (1. + .3 * j), last = 0.; vec2 q = u; float ok = 0.;
+          float j = ${fine ? '.5' : 'fract(52.98 * fract(dot(gl_FragCoord.xy, vec2(.06711, .00584))))'}, s = .18 * (1. + .3 * j), last = 0.; vec2 q = u; float ok = 0.;
           for (int i = 0; i < ${steps}; i++) { highp vec3 w = p + r * s; highp vec4 k = P * vec4(w, 1.); if (k.w < .05) break; q = k.xy / k.w * .5 + .5; if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1.) break;
             float g = at(q).z - w.z; if (g > .02 + s * .004 && g < .5 + s * .22 && texture2D(t, q).a > .985) { float a = last, b = s; for (int o = 0; o < 5; o++) { float h = (a + b) * .5; vec3 y = p + r * h; vec4 e = P * vec4(y, 1.); vec2 f = e.xy / e.w * .5 + .5; if (at(f).z > y.z) { b = h; q = f; } else a = h; } s = b; ok = 1.; break; }
             last = s; s *= ${Math.pow(70 / .18, 1 / steps).toFixed(4)}; }
-          if (ok > .5) { vec2 e = min(q, 1. - q); ok = smoothstep(0., .07, e.x) * smoothstep(0., .05, e.y) * (1. - smoothstep(35., 68., s)); float b = min(s * .0016, .016); vec3 h = vec3(0.); float tw = 0.; for (int i = -3; i < 4; i++) { float f = float(i) + (j - .5), w = exp(-f * f * .16); h += min(texture2D(t, q + vec2(b * .12 * f, b * f)).rgb, vec3(12.)) * w; tw += w; } c.rgb = mix(c.rgb, h / tw, m * ok); }
+          if (ok > .5) { vec2 e = min(q, 1. - q); ok = smoothstep(0., .07, e.x) * smoothstep(0., .05, e.y) * (1. - smoothstep(35., 68., s)); float b = min(s * .0016, .016); vec3 h = vec3(0.); float tw = 0.; for (int i = -${fine ? 6 : 3}; i < ${fine ? 7 : 4}; i++) { float f = float(i)${fine ? ' * .5' : ' + (j - .5)'}, w = exp(-f * f * .16); h += min(texture2D(t, q + vec2(b * .12 * f, b * f)).rgb, vec3(12.)) * w; tw += w; } c.rgb = mix(c.rgb, h / tw, m * ok); }
           gl_FragColor = vec4(c.rgb, 1.); }` }); this.q = new FullScreenQuad(this.m);
   }
   setSize(w, h) { this.m.uniforms.px.value.set(1 / w, 1 / h); }

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { G, rng, noise, fbm, vertexMat } from './util.js';
+import { G, FX, rng, noise, fbm, vertexMat } from './util.js';
+import { ROOM } from './ultra.js';
 
 // Materiales PBR generados por código: cada capa guarda normal (rg), tono (b) y rugosidad (a).
 const N = 256, T = 6.2831853;
@@ -38,9 +39,21 @@ export function buildMat() {
         vec3 lc = mix(mix(vec3(1., .50, .17), vec3(1., .74, .42), fract(id * 7.)), vec3(.32, .52, 1.) * (.5 + .5 * sin(floor(uTime * 5. + id * 40.) * 2.4)), tv); totalEmissiveRadiance += lc * pow(uNight, 1.3) * 2.1 * step(.32, who) * lamp; }
       if (sK > 6.5) totalEmissiveRadiance += vec3(1., .62, .27) * (.05 + 1.7 * uNight) * (.55 + .45 * step(.12, fract(vO.x * 1.3))) * smoothstep(.2, 1.6, vO.y);
       else if (sK > 5.5) totalEmissiveRadiance += vec3(1., .72, .36) * uNight * 6.;`);
+    if (FX.ultra) {      // cristal con habitación detrás y reflejo del entorno; revoco, madera y piedra con más grano de cerca
+      v = put(v, 'varying vec3 vWh, vO, vOn;', 'varying vec3 vWh, vO, vOn, vL; flat varying vec4 vI;'); v = put(v, 'vOn = normal;', 'vOn = normal; { vec3 X = normalize(instanceMatrix[0].xyz), Y = normalize(instanceMatrix[1].xyz), Z = normalize(instanceMatrix[2].xyz), w = (modelMatrix * instanceMatrix * vec4(position, 1.)).xyz - cameraPosition; vL = vec3(dot(w, X), dot(w, Y), dot(w, Z)); vI = vec4(X.x, X.z, fract(instanceMatrix[3].xz * .137)); }');
+      f = put(f, 'varying vec3 vWh, vO, vOn;', `varying vec3 vWh, vO, vOn, vL; flat varying vec4 vI; uniform highp samplerCube uProbe; uniform float uProbeK; uniform vec3 uAmb; ${ROOM} vec3 uE; float uG;`); f = put(f, 'sf = sK > 1.5', 'uG = step(1.9, vColor.r) * float(sK == 1.); uE = vec3(0.); sf = sK > 1.5');
+      f = put(f, 'diffuseColor.rgb *= sf.b * 1.6;', 'if (sK > 1.5 && sK < 5.5) { float cl = 1. - smoothstep(14., 60., length(vViewPosition)); vec4 s2 = texture(tS, vec3(sU * (sK > 2.5 && sK < 3.5 ? 2.3 : 4.1) + .37, sK == 3. ? 1. : 0.)), s3 = texture(tS, vec3(sU * .13, 0.)); sf.rg += (s2.rg - .5) * .55 * cl; sf.b *= mix(1., s2.b * 1.6, .45 * cl) * mix(.82, 1.12, clamp((s3.b - .45) * 3., 0., 1.)); } diffuseColor.rgb *= sf.b * 1.6;');
+      f = put(f, 'metalnessFactor = .7; diffuseColor.rgb = vec3(.42, .47, .52); roughnessFactor = .06; }', 'metalnessFactor = .7; diffuseColor.rgb = vec3(.42, .47, .52); roughnessFactor = .06; if (uG > .5) { metalnessFactor = 0.; diffuseColor.rgb = vec3(.012); } }');
+      f = put(f, 'if (sK == 1.) { float id', `if (uG > .5) { vec2 w = vec2((vColor.r - 2.) * .92, vColor.g * 1.12); vec3 N = vOn, T = abs(N.z) > .5 ? vec3(sign(N.z), 0., 0.) : vec3(0., 0., -sign(N.x)), L = normalize(vL), vw = vec3(dot(L, T), L.y, max(-dot(L, N), .03)); float wi = floor(vColor.b * 100. + .5); vec2 sd = vI.zw * 91. + wi * .57; float id = rh(sd), who = fract(id * 57.3 + floor(uTime / 70. + id * 9.) * .381), on = step(.32, who), tv = step(.90, fract(id * 23.));
+        vec3 r = room(w + vec2(1.05, .82), vec2(3.1, 2.5), 3.8, vw, sd, 0.), lc = mix(vec3(1., .60, .28), vec3(1., .78, .50), fract(id * 7.)); float g = w.x / .92, ap = .30 + .22 * fract(id * 13.), fd = .72 + .28 * sin(w.x * 70. + sin(w.y * 3.) * .8), vis = step(1. - ap, abs(g - .5) * 2.), low = step(w.y, .34) * step(.4, fract(id * 31.)); vec3 cc = mix(vec3(.88, .84, .76), mix(vec3(.62, .22, .18), vec3(.30, .42, .34), fract(id * 5.)), step(.5, fract(id * 3.))) * fd;
+        vec3 day = uAmb * .5 * (1. - uNight), ni = lc * pow(uNight, 1.3) * on * 1.5; uE = r * (day * .55 + ni); uE = mix(uE, vec3(.9) * fd * (day * .9 + ni * .6), low * .75); uE = mix(uE, cc * (day * 1.2 + ni * .55), vis); uE += r * vec3(.3, .5, 1.) * tv * uNight * (.4 + .3 * sin(floor(uTime * 5. + id * 40.) * 2.4)); totalEmissiveRadiance += uE; }
+      else if (sK == 1.) { float id`);
+      f = put(f, '#include <opaque_fragment>', `if (uG > .5) { vec3 L = normalize(vL), N = normalize(vOn + vec3(rh(vec2(floor(vColor.b * 100. + .5), 1.)) - .5, rh(vec2(floor(vColor.b * 100. + .5), 2.)) - .5, rh(vec2(floor(vColor.b * 100. + .5), 3.)) - .5) * .03), q = reflect(L, N), w = vec3(q.x * vI.x - q.z * vI.y, q.y, q.x * vI.y + q.z * vI.x); float fr = .045 + .955 * pow(1. - clamp(-dot(L, N), 0., 1.), 5.); vec3 c = uProbeK > .5 ? min(textureLod(uProbe, w, 1.).rgb, vec3(6.)) : uAmb; outgoingLight = mix(outgoingLight, c, clamp(fr * 1.7 + .07, 0., 1.)); }
+      #include <opaque_fragment>`);
+    }
     s.vertexShader = v; s.fragmentShader = f;
   };
-  m.customProgramCacheKey = () => 'house'; return m;
+  m.customProgramCacheKey = () => FX.ultra ? 'houseU' : 'house'; return m;
 }
 // Charco de luz que ilumina lo que hay debajo: multiplica el color del suelo en vez de pintarle encima.
 export function lightPool(map, color, gain, opts) {

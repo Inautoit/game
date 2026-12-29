@@ -8,17 +8,18 @@ import { Pack, wardrobe } from './bandas.js';
 import { CityTraffic } from './trafico.js';
 import { buildQuedadas } from './quedada.js';
 import { buildCalles } from './calles.js';
+import { buildFachadas } from './fachadas.js';
 import { floorAt, inGarage, level, walls, LUZ } from './garaje.js';
 import { Paso } from './paso.js';
 
 // Mapa de Tokio. Devuelve las mismas piezas que usa el juego en la montaña (carreteras, suelo, vida...), sin policía.
-const SCALE = { low: { cars: 20, near: 23, city: 750, shade: false }, medium: { cars: 28, near: 30, city: 950, shade: false }, high: { cars: 36, near: 70, city: 1600 } };
+const SCALE = { low: { cars: 20, near: 23, city: 750, shade: false }, medium: { cars: 28, near: 30, city: 950, shade: false }, high: { cars: 36, near: 70, city: 1600 }, ultra: { cars: 40, near: 150, city: 2600, ultra: true } };
 // De noche, el cielo de la ciudad: casi sin estrellas y con el resplandor de las luces en el horizonte
 const SKY = { night: { gain: .30, fog: 0x5a4b68, fogSun: 0x60506c, dens: .00020, amb: [.115, .11, .15], ambG: [.07, .055, .055], ground: 0x14121a, sunI: .55, exp: 1.2 }, sunset: { dens: .00030 }, day: { dens: .00026, fog: 0xb4c2d2 } };
 
 export async function buildTokio(scene, progress, step, Q, q) {
   const X = SCALE[q] || SCALE.medium, A = await loadCity(progress); await step('Levantando la autopista', .5);
-  const roads = new CityRoads(), road = buildCalzada(scene, roads, A, A); await step('Encendiendo la ciudad', .62); const city = buildCiudad(scene, roads, A, A, { near: X.city, shade: X.shade }), streets = buildCalles(scene, roads, city);
+  const roads = new CityRoads(), road = buildCalzada(scene, roads, A, A); await step('Encendiendo la ciudad', .62); const city = buildCiudad(scene, roads, A, A, { near: X.city, shade: X.shade, ultra: X.ultra }), streets = buildCalles(scene, roads, city), relief = X.ultra ? buildFachadas(scene, city) : null;
   await step('Preparando las bandas', .72); const dress = wardrobe(rng(4242)), pack = new Pack(scene, A.coches, A.info, A.vinilos, 34, X.near), meet = buildQuedadas(scene, pack, dress, A, { folk: Q.folk });
   const glow = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(.4, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t; })();
   for (const t of meet.sites) roads.towns.push({ name: t.name, x: t.x, z: t.z, t }); const DIST = { Ginza: [-300, 640], Shinagawa: [-420, 1240], Shibuya: [-200, -420], Odaiba: [1150, 1000], Ueno: [620, -1400], Meguro: [-1500, 960], Harumi: [230, 1990] }, zoneAt = (x, z) => { let b = 1e9, n = ''; for (const k in DIST) { const d = Math.hypot(DIST[k][0] - x, DIST[k][1] - z); if (d < b) { b = d; n = k; } } return `Calles de ${n}`; };
@@ -33,7 +34,7 @@ export async function buildTokio(scene, progress, step, Q, q) {
       for (const r of ramps) line(r, 5, '#0d1116'); for (const r of auto) line(r, 9, '#0d1116'); for (const r of ramps) line(r, 2.6, r.spur ? '#ffffff' : '#c9d2de'); auto.forEach((r, i) => line(r, 6, C[i])); x.lineCap = 'butt'; for (const t of roads.tunnels) { const a = Math.round(t.a / e.len * (e.n - 1)), b = Math.round(t.b / e.len * (e.n - 1)); line(e, 7, '#0d1116', a, b); x.setLineDash([4, 3]); line(e, 4, '#ffc23d', a, b); x.setLineDash([]); }
       for (const t of roads.towns) { const g = t.t.garage ? 10 : 7; x.fillStyle = t.t.garage ? '#ff2f92' : '#2f7de0'; x.beginPath(); x.roundRect(P(t.x) - g, P(t.z) - g, g * 2, g * 2, 3); x.fill(); x.fillStyle = '#fff'; x.font = `700 ${t.t.garage ? 17 : 12}px Arial`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText('P', P(t.x), P(t.z) + 1); } return c; },
   };
-  let last = performance.now(); const tn = {}, veg = { near: [], keep: null, trees: () => [], boost() {}, update(p) { const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; const r = roads.nearest(p.x, p.z, 70, tn, p.y - 1.5), t = r?.tun; this.cam && pack.see(this.cam); city.update(p, !!t && t.under && Math.min(r.s - t.a, t.b - r.s) > 45, dt); streets.update(p); pack.flush(p); } };
+  let last = performance.now(); const tn = {}, veg = { near: [], keep: null, trees: () => [], boost() {}, update(p) { const now = performance.now(), dt = Math.min(.05, (now - last) / 1000); last = now; const r = roads.nearest(p.x, p.z, 70, tn, p.y - 1.5), t = r?.tun; this.cam && pack.see(this.cam); city.update(p, !!t && t.under && Math.min(r.s - t.a, t.b - r.s) > 45, dt); streets.update(p); if (relief) { relief.update(p); const v = city.group.visible; for (const m of relief.meshes) m.visible = v; } pack.flush(p); } };
   // Edificios y pilares en las casillas de alrededor
   const bins = city.rects, BOX = [[1, 1], [-1, 1], [1, -1], [-1, -1], [1, 0], [-1, 0], [0, 1], [0, -1]], here = {}, empty = []; let cx = 0, cz = 0; for (const [x, z, r] of road.solids) { const k = Math.floor(x / BL) * 1000 + Math.floor(z / BL); let l = bins.get(k); if (!l) bins.set(k, l = []); l.push([x, z, r, r]); }
   const solidsNear = (x, z) => { empty.length = 0; const i = Math.floor(x / BL), j = Math.floor(z / BL), u = x - i * BL < 32 ? -1 : 1, v = z - j * BL < 32 ? -1 : 1; for (const [a, b] of [[0, 0], [u, 0], [0, v], [u, v]]) { const l = bins.get((i + a) * 1000 + j + b); if (l) empty.push(...l); } return empty; }, push = (p, [x, z, w, d], m) => { const dx = p.x - x, dz = p.z - z, a = w + m - Math.abs(dx), b = d + m - Math.abs(dz); if (a <= 0 || b <= 0) return; if (a < b) p.x += Math.sign(dx) * a; else p.z += Math.sign(dz) * b; };
@@ -41,7 +42,7 @@ export async function buildTokio(scene, progress, step, Q, q) {
   const paso = new Paso(), none = { on: false, u: { on: false }, meshes: [], box: new THREE.Object3D(), siren: null, c: null, update() {}, clear() {}, set() {} };
   return {
     A, roads, terrain, veg, sky: SKY, group: road.group, life: meet, police: none, cine: { on: false, ctl: null, inside: false, start() {}, update() {} }, paso, pack, city,
-    village: { houses: [], lamps: [], meshes: [], glow, mat: null, setNight() {} }, details: { objects: [], hit() {}, near() {}, size() {} }, streets,
+    village: { houses: [], lamps: [], meshes: [], glow, mat: null, setNight() {} }, details: { objects: [], hit() {}, near() {}, size() {} }, streets, relief,
     traffic: () => new CityTraffic(scene, roads, terrain, X.cars, glow, Math.max(Q.mesh, q === 'high' ? 1.2 : 1.6), pack, dress), cars: X.cars,
     // se empieza en un aparcamiento de la ciudad que ese día tiene quedada
     start: (() => { const t = meet.sites[0]; t.force = true; return { ...t.go, y: .5 }; })(), lot: (t) => ({ y: .5, ...t.t.go }), zoneAt: (p) => inGarage(p.x, p.z) ? `${GARAGE.name} · ${level(p.y) === 4 ? 'azotea' : `planta ${level(p.y)}`}` : zoneAt(p.x, p.z),
@@ -52,6 +53,7 @@ export async function buildTokio(scene, progress, step, Q, q) {
       for (let r = 0; r < 12; r++) for (let q = 0; q < 8; q++) { const px = x + Math.cos(q * .785) * r * 24, pz = z + Math.sin(q * .785) * r * 24, i = Math.round(px / BL), j = Math.round(pz / BL), ax = Math.abs(px - i * BL) < Math.abs(pz - j * BL) ? 'x' : 'z', line = ax === 'x' ? i : j, m = ax === 'x' ? pz : px, k = Math.floor(m / BL); if (!roads.street(ax, line * BL, k)) continue; const d = (ax === 'x' ? cs : sn) >= 0 ? 1 : -1; return ax === 'x' ? { x: line * BL + d * 2.35, z: m, y: .5, h: d > 0 ? 0 : Math.PI } : { x: m, z: line * BL - d * 2.35, y: .5, h: d * Math.PI / 2 }; } return { ...meet.sites[0].go, y: .5 }; },
     // dentro del parking de pisos se está a cubierto, con la luz de cada planta
     indoor(p, out) { if (!inGarage(p.x, p.z, -.2) || level(p.y) === 4) return false; const m = GARAGE, k = clamp(Math.min(m.hu - Math.abs(p.x - m.x), m.hw - Math.abs(p.z - m.z)) / 2.5, 0, 1), c = LUZ[level(p.y)], du = ((p.x - m.x) % 7.2 + 7.2) % 7.2 - 3.6, dw = Math.abs(p.z - m.z) - 14.2, a = k * (.6 + 2.2 / (1 + du * du * .1 + dw * dw * .08)); G.uLamp.value.setRGB(c[0] * a, c[1] * a, c[2] * a); out.k = k; out.tun = out.g ||= { L: 70, hue: 0 }; return true; },
+    dim: (p) => X.shade !== false && p.y < 4 && !inGarage(p.x, p.z) ? 1.5 : 1,      // de día, entre edificios, el ojo se abre un poco
     lamp(p, out) { const r = roads.nearest(p.x, p.z, 70, near, p.y); if (!r) { const k = (inGarage(p.x, p.z) ? .9 : meet.here && !meet.here.garage ? 1.1 : .45) * G.uNight.value; return out.setRGB(k, k * .95, k * .9); } const ramp = r.e.kind === 'ramp'; return lampAt(r.s, ramp ? 4.8 + r.lat : Math.abs(r.lat), road.hueAt(r.e, r.s), out); },
     // cámara de persecución: nunca atraviesa muros, edificios ni techos
     keep(cp, p) {
