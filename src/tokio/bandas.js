@@ -31,6 +31,7 @@ export class Pack {
   }
   see(cam) { this.F ||= new THREE.Frustum(); this.F.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, this.T.copy(cam.matrixWorld).invert())); this.S ||= new THREE.Sphere(new THREE.Vector3(), 4.5); }
   add(look) { const I = this.info[look.model], c = { ...look, on: false, M: new THREE.Matrix4(), w: [0, 1, 2, 3].map(() => ({ y: 0, steer: 0, spin: 0 })), light: 0, brake: 0, A: new THREE.Color(look.a), B: new THREE.Color(look.b), R: new THREE.Color(look.rim), N: look.neon ? new THREE.Color(look.neon) : null, I }; this.cars.push(c); return c; }
+  paint(c, look) { Object.assign(c, look, { I: this.info[look.model] }); c.A.set(look.a); c.B.set(look.b); c.R.set(look.rim); c.N = look.neon ? new THREE.Color(look.neon) : null; return c; }
   // Reparte los visibles entre la versión de cerca y la de lejos
   flush(cam) {
     for (const k of MODELS) { const s = this.set1[k]; s.near.count = s.far.count = s.wheel.count = 0; } let g = 0; const { M, T, E } = this;
