@@ -1,4 +1,5 @@
-// Puerta con código: sin él no se sirve ningún archivo del juego. El código es el secreto CODE del Worker.
+// ABIERTO = true: entra cualquiera. Con false vuelve la puerta con código (el secreto CODE del Worker): sin él no se sirve nada.
+const ABIERTO = true;
 import files from './dist/manifest.js';
 const COOKIE = 'pase', DAYS = 180, enc = new TextEncoder();
 const norm = (s) => String(s || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
@@ -10,12 +11,16 @@ input,button{width:100%;font:inherit;border-radius:6px;padding:13px 14px;border:
 <form method="post" action="/entrar"><h1>Alta Montaña</h1><p>Prueba privada. Escribe el código que te han pasado.</p><label for="c">Código</label><input id="c" name="codigo" required autofocus autocomplete="off" autocapitalize="characters" spellcheck="false"${bad ? ' aria-describedby="e"' : ''}>${bad ? '<p class="bad" id="e" role="alert">Ese código no es correcto.</p>' : ''}<button>Entrar</button></form></html>`, { status: bad ? 403 : 401, headers: HEAD });
 export default {
   async fetch(req, env) {
+    const url = new URL(req.url);
+    if (ABIERTO) { if (url.pathname === '/entrar' || url.searchParams.has('codigo')) return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store' } }); } else {      // los enlaces antiguos con código siguen valiendo
     const code = norm(env.CODE); if (code.length < 8) return new Response('Falta configurar el código', { status: 503 });
-    const url = new URL(req.url), good = await pass(code);
+    const good = await pass(code);
     const enter = async (c) => { if (await pass(norm(c) || '-') !== good) return door(true); return new Response(null, { status: 303, headers: { location: '/', 'cache-control': 'no-store', 'set-cookie': `${COOKIE}=${good}; Path=/; Max-Age=${DAYS * 86400}; HttpOnly; Secure; SameSite=Lax` } }); };
     if (url.pathname === '/entrar' && req.method === 'POST') { const f = await req.formData().catch(() => null); return enter(f?.get('codigo')); }
     if (url.searchParams.has('codigo')) return enter(url.searchParams.get('codigo'));
     if (!(req.headers.get('cookie') || '').split(/;\s*/).includes(`${COOKIE}=${good}`)) return url.pathname === '/robots.txt' ? new Response('User-agent: *\nDisallow: /\n') : door(false);
+    }
+    if (url.pathname === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n');
     // archivos: guardados en KV por su huella, que sirve también de etag
     const f = Object.hasOwn(files, url.pathname) && files[url.pathname]; if (!f) return new Response('No existe', { status: 404 }); if (req.method !== 'GET' && req.method !== 'HEAD') return new Response(null, { status: 405 });
     const h = { 'content-type': f[1], etag: `"${f[0]}"`, 'cache-control': 'private, no-cache', 'x-robots-tag': 'noindex, nofollow', 'x-content-type-options': 'nosniff' };

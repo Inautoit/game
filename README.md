@@ -59,7 +59,7 @@ Sonidos reales de Freesound: ikbenraar, Jonas_Jocys y klankbeeld (CC BY), Andrea
 
 ## Cloudflare
 
-Versión de prueba privada en Workers: `cloudflare/worker.js` pide un código y sin él no sirve ningún archivo. El código es el secreto `CODE` del Worker y no se guarda en el repositorio.
+Versión en Workers, abierta a todo el mundo: `const ABIERTO = true` en `cloudflare/worker.js`. Con `false` vuelve a pedir un código y sin él no sirve ningún archivo; el código es el secreto `CODE` del Worker y no se guarda en el repositorio.
 
 ```
 node cloudflare/build.mjs
