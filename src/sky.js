@@ -26,7 +26,7 @@ export class Sky {
     scene.fog = new THREE.FogExp2(0xffffff, .0002);
   }
   async set(name) {
-    const T = this.T = TIMES[name], tex = this.cache[name] ??= await loadSky(name), az = (T.u - .5) * Math.PI * 2, e = T.elev * Math.PI / 180;
+    const T = this.T = { ...TIMES[name], ...this.mod?.[name] }, tex = this.cache[name] ??= await loadSky(name), az = (T.u - .5) * Math.PI * 2, e = T.elev * Math.PI / 180;
     G.uSunDir.value.set(Math.cos(az) * Math.cos(e), Math.sin(e), Math.sin(az) * Math.cos(e)); G.uFogSun.value.set(T.fogSun); G.uNight.value = T.night; G.uAmb.value.setRGB(...T.amb); G.uAmbG.value.setRGB(...T.ambG);
     this.sun.color.set(T.sun); this.sun.intensity = T.sunI; this.scene.fog.color.set(T.fog); this.scene.fog.density = T.dens;
     const u = this.mat.uniforms; tex.wrapS = THREE.RepeatWrapping; u.t.value = tex; u.gain.value = T.gain; u.sc.value.set(T.sun).multiplyScalar(T.night === 1 ? .25 : 1); u.gr.value.set(T.ground); u.fg.value.set(T.fog);

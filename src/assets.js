@@ -46,4 +46,9 @@ export async function fullGround(A) {
   if (A.ground.image.width >= 1024) return () => {}; const L = (l) => Promise.all(l.map((n) => image(`tex/${n}.jpg`))), [d, n] = await Promise.all([L(['grass', 'forest', 'rock', 'snow', 'gravel']), L(['grass_n', 'rock_n', 'gravel_n'])]), put = (t, i) => { t.dispose(); t.image = i; t.needsUpdate = true; }, a = A.ground.image, b = A.groundN.image;
   put(A.ground, texArray(d, 1024, true).image); put(A.groundN, texArray(n, 1024, false).image); return () => { put(A.ground, a); put(A.groundN, b); };
 }
+// Lo que necesita Tokio, y nada más
+export async function loadCity(onProgress) {
+  report = onProgress; done = total = 0; const M = (n) => image(`map/tokio/${n}.webp`), [asp, aspN, rotulos, senales, vinilos, coches, info] = await Promise.all([image('tex/asphalt.jpg'), image('tex/asphalt_n.jpg'), M('rotulos'), M('senales'), M('vinilos'), track(get('map/tokio/coches.bin').then((r) => r.arrayBuffer())), track(get('map/tokio/coches.json').then((r) => r.json()))]);
+  return { asphalt: tex(asp), asphaltN: tex(aspN, false), rotulos: tex(rotulos, true, false), senales: tex(senales, true, false), vinilos: tex(vinilos, false, false), coches, info };
+}
 export const loadSky = async (n) => tex(await image(`tex/sky_${n}.jpg`), true, false);

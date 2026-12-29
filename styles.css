@@ -126,3 +126,13 @@ label[hidden] { display: none !important; }
 #cgive { background: #1f8a4c; } #cgive:hover { background: #25a159; }
 #cskip { position: absolute; right: 20px; top: calc(9vh + 12px); min-height: 44px; padding: 0 18px; border-radius: 6px; background: rgba(12, 17, 21, .6); font-weight: 500; pointer-events: auto; } #cskip[hidden] { display: none; }
 #won { display: none; position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); background: #1f8a4c; color: #fff; font: 700 30px/1 var(--d); padding: 15px 32px 17px; border-radius: 6px; box-shadow: 0 6px 22px rgba(0, 0, 0, .4); pointer-events: none; } [data-mode=drive] #won:not([hidden]) { display: block; }
+
+/* elegir mapa */
+#maps { position: fixed; inset: 0; z-index: 20; background: #12181d; padding: clamp(18px, 4vh, 48px) clamp(18px, 4vw, 56px); display: flex; flex-direction: column; gap: clamp(14px, 3vh, 32px); overflow-y: auto; touch-action: pan-y; }
+#maps[hidden] { display: none; } #maps h1 { font-size: clamp(30px, 5vw, 60px); } #maps > div { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(12px, 2vw, 28px); flex: 1; min-height: 240px; }
+#maps button { position: relative; overflow: hidden; border-radius: 10px; background: #000; text-align: left; display: flex; flex-direction: column; justify-content: flex-end; padding: clamp(14px, 2.4vw, 30px); min-height: 200px; }
+#maps img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .5s; } #maps button::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, rgba(8, 11, 14, .88), rgba(8, 11, 14, .25) 45%, transparent 70%); }
+#maps b, #maps span { position: relative; z-index: 1; } #maps b { font: 700 clamp(30px, 4.4vw, 58px)/1 var(--d); } #maps span { margin-top: 8px; max-width: 40ch; } #maps button:hover img, #maps button:focus-visible img { transform: scale(1.03); } #maps .last { box-shadow: 0 0 0 4px var(--red); }
+@media (max-aspect-ratio: 1/1) { #maps > div { grid-template-columns: 1fr; } } @media (prefers-reduced-motion: reduce) { #maps img { transition: none; } }
+.ghost { background: rgba(255, 255, 255, .16); font: 600 19px/1 var(--d); padding: 0 24px; min-height: 56px; border-radius: 6px; margin-left: 8px; }
+.tokio #copslab { display: none; }

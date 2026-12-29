@@ -6,10 +6,10 @@ import { lightPool } from './surfaces.js';
 // Vida en los pueblos: gente que pasea y charla, bares con terraza y los carteles de entrada.
 // Las personas son una sola malla por pueblo y se mueven en la tarjeta gráfica; fuera de su pueblo ni se dibujan ni se calculan.
 const FAR = 260, WALK = 1.25;
-const SHIRT = [0xe8e6df, 0x24405f, 0x7d2a2c, 0x3d5a40, 0xc9a24b, 0x20242a, 0x8a96a3, 0xb5523a, 0x6b4f7a, 0xd8c7a8], LEGS = [0x1f2733, 0x2c3a52, 0x4a4034, 0x15171a, 0x6f6552, 0x39424d], HAIR = [0x17110d, 0x2e1d12, 0x5a3a1e, 0x8d8a86, 0xa07a45, 0x0d0c0c], SKIN = [0xe3b491, 0xd49f78, 0xc68a62, 0x8a5a3c];
+export const SHIRT = [0xe8e6df, 0x24405f, 0x7d2a2c, 0x3d5a40, 0xc9a24b, 0x20242a, 0x8a96a3, 0xb5523a, 0x6b4f7a, 0xd8c7a8], LEGS = [0x1f2733, 0x2c3a52, 0x4a4034, 0x15171a, 0x6f6552, 0x39424d], HAIR = [0x17110d, 0x2e1d12, 0x5a3a1e, 0x8d8a86, 0xa07a45, 0x0d0c0c], SKIN = [0xe3b491, 0xd49f78, 0xc68a62, 0x8a5a3c];
 
 // Persona de 1,72 m mirando a +z. aJ: articulación (muslo, espinilla, brazo y antebrazo de cada lado); aW: qué color lleva
-function person() {
+export function person() {
   const p = [], n = [], j = [], w = [], idx = [], M = new THREE.Matrix4();
   const add = (g, m, J, W) => { const q = g.clone(); q.applyMatrix4(m); const o = p.length / 3, P = q.attributes.position, N = q.attributes.normal; for (let i = 0; i < P.count; i++) { p.push(P.getX(i), P.getY(i), P.getZ(i)); n.push(N.getX(i), N.getY(i), N.getZ(i)); j.push(J); w.push(W); } for (const i of q.index.array) idx.push(i + o); };
   const at = (x, y, z = 0, sx = 1, sy = 1, sz = 1) => M.makeScale(sx, sy, sz).setPosition(x, y, z).clone(), cyl = (a, b, h, s = 7) => new THREE.CylinderGeometry(a, b, h, s, 1), ball = (r, a = 8, b = 6) => new THREE.SphereGeometry(r, a, b);
@@ -66,7 +66,7 @@ const POSE = `attribute float aJ, aW; attribute vec4 iS, iP; attribute vec3 iT, 
   }`;
 
 // Malla con una persona por fila de colores [camisa, pantalón, pelo, piel]
-function crowd(scene, base, rows) {
+export function crowd(scene, base, rows) {
   const n = rows.length, geo = new THREE.InstancedBufferGeometry(), col = new THREE.Color(); geo.index = base.index; for (const a in base.attributes) geo.setAttribute(a, base.attributes[a]);
   const S = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); S.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iS', S); ['iT', 'iL', 'iH', 'iK'].forEach((a, k) => { const c = new Float32Array(n * 3); rows.forEach((q, i) => col.set(q[k]).toArray(c, i * 3)); geo.setAttribute(a, new THREE.InstancedBufferAttribute(c, 3)); });
   const PP = new THREE.InstancedBufferAttribute(new Float32Array(n * 4), 4); PP.setUsage(THREE.DynamicDrawUsage); geo.setAttribute('iP', PP);      // agachado, inclinado, brazo tendido, leyendo

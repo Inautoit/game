@@ -1,0 +1,8 @@
+// Hojas de rótulos, señales y vinilos de Tokio. Letras: Dela Gothic One, Reggae One, Yuji Boku y Noto Sans JP (licencia OFL 1.1).
+// Uso: node tools/build-tokio.mjs <carpeta node_modules/@fontsource>   ->   assets/map/tokio/{rotulos,senales,vinilos}.webp
+import { createRequire } from 'module'; import http from 'http'; import fs from 'fs'; import path from 'path'; import { fileURLToPath } from 'url';
+const { chromium } = createRequire(import.meta.url)('playwright'), here = path.dirname(fileURLToPath(import.meta.url)), fonts = path.resolve(process.argv[2]), out = path.join(here, '../assets/map/tokio'), type = { '.css': 'text/css', '.html': 'text/html', '.woff2': 'font/woff2' };
+const srv = http.createServer((q, r) => { const u = decodeURI(q.url.split('?')[0]), f = u.startsWith('/F/') ? path.join(fonts, u.slice(3)) : path.join(here, 'tokio', u); fs.readFile(f, (e, b) => { r.writeHead(e ? 404 : 200, { 'content-type': type[path.extname(f)] || 'application/octet-stream' }); r.end(b); }); }).listen(8199);
+const b = await chromium.launch(), p = await b.newPage(); p.on('pageerror', (e) => console.log('ERR', e.message)); await p.goto('http://localhost:8199/hoja.html'); await p.evaluate('window.go'); fs.mkdirSync(out, { recursive: true });
+for (const [id, q] of [['rotulos', .86], ['senales', .86], ['vinilos', .92]]) { const d = await p.evaluate(([i, k]) => document.getElementById(i).toDataURL('image/webp', k), [id, q]); fs.writeFileSync(path.join(out, id + '.webp'), Buffer.from(d.split(',')[1], 'base64')); console.log(id, Math.round(d.length * .75 / 1024), 'KB'); }
+await b.close(); srv.close();

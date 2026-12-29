@@ -10,14 +10,14 @@ const PAINT = ['#e9eaec', '#e9eaec', '#15171a', '#15171a', '#8b9096', '#c3c6c9',
 const MASS = { hatch: 1200, sedan: 1500, suv: 1900, van: 2400, truck: 7500, bus: 11000 };
 
 export class Traffic {
-  constructor(scene, roads, terrain, count, glow, meshScale) {
+  constructor(scene, roads, terrain, count, glow, meshScale, extra = []) {
     this.roads = roads; this.t = terrain; this.r = rng(Date.now() & 0xffff); this.list = []; this.models = {};
     for (const e of roads.edges) {                                  // velocidad segura por punto y sentido
       const top = e.id < 2 ? 22 : 17, b = Float32Array.from(e.k, (k) => Math.min(top, Math.sqrt(2.6 / Math.max(1e-4, Math.abs(k))))); b[0] = b[e.n - 1] = 6; const f = b.slice(), g = b.slice();
       for (let i = e.n - 2; i >= 0; i--) f[i] = Math.min(f[i], Math.sqrt(f[i + 1] ** 2 + 3 * (e.s[i + 1] - e.s[i]))); for (let i = 1; i < e.n; i++) g[i] = Math.min(g[i], Math.sqrt(g[i - 1] ** 2 + 3 * (e.s[i] - e.s[i - 1]))); e.lim = [f, g];
     }
     for (const [type, w] of MIX) { const n = Math.max(1, Math.round(count * w)), m = this.models[type] = new VehicleModel(type, n, scene, meshScale); for (let i = 0; i < n; i++) { m.hide(i); this.list.push({ type, m, i, L: m.spec.L, hw: Math.max(...m.spec.W.map((p) => p[1])), wb: [m.spec.zf, m.spec.zr], mass: MASS[type], on: false, w: [0, 1, 2, 3].map(() => ({ y: 0, steer: 0, spin: 0 })) }); } }
-    this.meshes = Object.values(this.models).flatMap((m) => m.parts); this.list.sort(() => this.r() - .5); this.active = count; this.a = {}; this.b = {}; this.M = new THREE.Matrix4(); this.hit = null; this.horn = null;
+    this.meshes = Object.values(this.models).flatMap((m) => m.parts); this.list.sort(() => this.r() - .5); this.list.push(...extra); this.active = count; this.a = {}; this.b = {}; this.M = new THREE.Matrix4(); this.hit = null; this.horn = null;
     // halos de faros y charcos de luz para la noche
     const n = this.list.length; this.pts = new THREE.BufferGeometry(); this.pts.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 6), 3)); this.pts.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 6), 3));
     this.points = new THREE.Points(this.pts, new THREE.PointsMaterial({ map: glow, size: 2.2, vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false })); this.points.frustumCulled = false; scene.add(this.points);
