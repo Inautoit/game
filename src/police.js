@@ -36,7 +36,7 @@ export class Police {
     const ft = canvasTex(256, 192, (x) => { x.clearRect(0, 0, 256, 192); x.fillStyle = '#1e5aff'; x.fillRect(6, 6, 244, 104); x.strokeStyle = '#fff'; x.lineWidth = 8; x.strokeRect(10, 10, 236, 96); x.beginPath(); x.moveTo(88, 122); x.lineTo(168, 122); x.lineTo(128, 180); x.closePath(); x.fill(); x.stroke(); x.fillStyle = '#fff'; x.textAlign = 'center'; x.font = '700 62px "Barlow Condensed", Arial'; x.fillText('PARA AQUÍ', 128, 80); });
     this.flag = new THREE.Sprite(new THREE.SpriteMaterial({ map: ft, transparent: true, depthTest: false, depthWrite: false, fog: false, color: 0xd8d8d8 })); this.flag.center.set(.5, 0); this.flag.renderOrder = 8; this.flag.frustumCulled = false; this.flag.scale.setScalar(0); scene.add(this.flag);
     this.men = agents(scene, 2, DUTY); this.man = [0, 1].map(() => ({ x: 0, z: 0, y: 0, a: 0, mode: 0, ph: 0, tx: 0, tz: 0, p: { c: 0, b: 0, r: 0, k: 0 }, want: null })); this.meshes = [...m.parts, this.bar, this.halo, this.pool, this.cones, this.board, this.mark, this.flag, this.men.mesh];
-    this.recent = []; try { this.recent = JSON.parse(localStorage.getItem('controles')) || []; } catch { /* sin memoria */ } this.spots = this._spots(signs); this.D = this._dist(); this._hide();
+    this.hist = []; try { this.hist = JSON.parse(localStorage.getItem('altos')) || []; } catch { /* sin memoria */ } this.recent = []; try { this.recent = JSON.parse(localStorage.getItem('controles')) || []; } catch { /* sin memoria */ } this.spots = this._spots(signs); this.D = this._dist(); this._hide();
   }
   // Rectas despejadas donde cabe un control, para cada sentido
   _spots(signs) {
@@ -73,6 +73,9 @@ export class Police {
       const rest = d + (dir > 0 ? e.len - s : s), k = dir > 0 ? e.b : e.a; if (rest < hi) for (const f of this.roads.edges) { if (f.a === k && f !== e) go(f, 0, 1, rest); if (f.b === k && f !== e) go(f, f.len, -1, rest); }
     }; go(e, s, dir, 0, true); return out;
   }
+  // ¿Te paran o pasas? Al azar, pero nunca más de dos veces seguidas lo mismo; en pruebas, alternando. Cuenta el último control vivido, aunque se recargue la página
+  _turn() { const h = this.hist; if (PRUEBA) return h[0] !== 1; if (h.length > 1 && h[0] === h[1]) return !h[0]; return Math.random() < .55; }
+  _done(stop) { this.hist = [stop ? 1 : 0, ...this.hist].slice(0, 2); try { localStorage.setItem('altos', JSON.stringify(this.hist)); } catch { /* sin memoria */ } }
   // Metros por carretera entre dos puntos
   _road(e, s, f, t) { const D = this.D, end = (k) => Math.min(D[k][f.a] + t, D[k][f.b] + f.len - t); return Math.min(e === f ? Math.abs(s - t) : 1e9, s + end(e.a), e.len - s + end(e.b)); }
   _setup(n, P) {
@@ -82,7 +85,7 @@ export class Police {
     const best = Math.max(...L.map(([q]) => Math.min(6, old(q)))); if (best < 2) { this.wait = 3; return; }      // antes nada que repetir uno de los dos últimos
     const M = L.filter(([q]) => Math.min(6, old(q)) === best), lo = Math.min(...M.map((m) => m[1])), hi = Math.max(...M.map((m) => m[1])), t = lo + Math.random() * (hi - lo), q = M.reduce((a, b) => Math.abs(b[1] - t) < Math.abs(a[1] - t) ? b : a)[0];
     R.push([Math.round(q.x), Math.round(q.z)]); if (R.length > 10) R.shift(); try { localStorage.setItem('controles', JSON.stringify(R)); } catch { /* sin memoria */ }
-    const { e, s, dir } = q, c = this.c = { ...q, st: 'far', stop: PRUEBA ? (this.turn = !this.turn) : Math.random() < .62, t: 0, men: 1, pops: 0, rev: 0 }, u = this.u, o = this._lat(e, s + 9.5 * dir, dir, HW + 1.75, _a);
+    const { e, s, dir } = q, c = this.c = { ...q, st: 'far', stop: this._turn(), t: 0, men: 1, pops: 0, rev: 0 }, u = this.u, o = this._lat(e, s + 9.5 * dir, dir, HW + 1.75, _a);
     Object.assign(u, { on: true, mode: 'park', x: o.x, z: o.z, h: Math.atan2(o.fx, o.fz), v: 0, crash: 0, cx: 0, cz: 0, ca: 0, lost: 0, near: 0 });
     c.cones = []; for (let i = 0; i < 10; i++) { const d = -26 + i * 4.6, p = this._lat(e, s + d * dir, dir, HW - .15 - .35 * clamp((d + 26) / 20, 0, 1), _b); c.cones.push({ x: p.x, z: p.z, up: true }); } c.cones.forEach((k, i) => this._cone(k, i));
     const b = this._lat(e, s - 62 * dir, dir, HW + 1.2, _b); this.board.matrix.makeRotationY(Math.atan2(-b.fx, -b.fz)).setPosition(b.x, this.t.h(b.x, b.z), b.z);
@@ -114,10 +117,10 @@ export class Police {
     if (c.st === 'far') {
       if (n && n.dist < 14) { const m = this._road(n.e, n.s, c.e, c.s); c.near = Math.min(c.near ?? 1e9, m); if (m > c.near + 120 && far > 160) { this.clear(gap(20)); return; } }      // te has desviado o has dado la vuelta: este se quita y se busca otro
       if (far > 1100 && !(n && c.near < 1e9) || (d < -40 && d > -900)) { if (far > 160) this.clear(gap(20)); return; }
-      A.look = d < 95; this.text = d < 300 && d > 0 && fwd ? `Control de policía a ${Math.ceil(d / 10) * 10} m. Ve frenando` : ''; const need = c.stop ? clamp((kmh / 3.6) ** 2 / 9 + 16, 58, 130) : 58; if (d > need || d < 4 || !fwd) return; if (kmh > this.roads.limit(c.e, c.s) + 25) c.stop = true;
+      A.look = d < 95; this.text = d < 300 && d > 0 && fwd ? `Control de policía a ${Math.ceil(d / 10) * 10} m. Ve frenando` : ''; const need = clamp((kmh / 3.6) ** 2 / 9 + 16, 58, 130); if (d > need || d < 4 || !fwd) return; if (!PRUEBA && kmh > this.roads.limit(c.e, c.s) + 50) c.stop = true;
       const busy = this.traffic.list.some((v) => v.on && !v.conn && v.e === c.e && v.dir === c.dir && (c.s - (v.dir > 0 ? v.s : v.e.len - v.s)) * c.dir > -3 && (c.s - (v.dir > 0 ? v.s : v.e.len - v.s)) * c.dir < d); 
       if (busy && d > 58) return; if (busy) c.stop = false;      // hay coches de por medio: pasáis todos
-      if (!c.stop || c.stop && (kmh / 3.6) ** 2 / 9 < d - 12 && fwd) { this.want = c.stop ? 'stop' : 'pass'; go('cine'); return; }
+      this._done(c.stop); if (!c.stop || c.stop && (kmh / 3.6) ** 2 / 9 < d - 12 && fwd) { this.want = c.stop ? 'stop' : 'pass'; go('cine'); return; }
       go('halt'); this.voice = 'alto'; A.mode = 3; this._to(0, 0, LANE);
     } else if (c.st === 'halt') {
       A.look = true; this.text = d > 10 ? `¡Alto! Para en el recuadro azul · ${Math.ceil(d / 5) * 5 - 5} m` : d > 2 ? 'Para aquí' : 'Te has pasado un poco. Para ya';
